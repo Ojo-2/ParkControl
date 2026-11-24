@@ -7,6 +7,8 @@ import { Router } from 'express';
 import {
   obtenerEstadoMatriz,
   crearCajon,
+  cambiarEstadoCajon,
+  eliminarCajon,
 } from '../data/almacenamiento.js';
 
 const router = Router();
@@ -61,6 +63,49 @@ router.post('/cajones', async (req, res) => {
   } catch (err) {
     return res.status(err.codigoHttp ?? 500).json({
       ok:      false,
+      mensaje: err.message,
+    });
+  }
+});
+
+// ---------------------------------------------------------------------------
+// PATCH /api/infraestructura/cajones/:id
+// Cambia el estado operativo entre DISPONIBLE y MANTENIMIENTO (Rol: Administrador).
+// Un cajón ocupado se rechaza con 409: la estancia sigue en curso.
+// Body: { estado }
+// ---------------------------------------------------------------------------
+router.patch('/cajones/:id', async (req, res) => {
+  const { estado } = req.body ?? {};
+
+  if (!estado) {
+    return res.status(400).json({
+      ok: false,
+      mensaje: 'Campo requerido: estado',
+    });
+  }
+
+  try {
+    const cajon = await cambiarEstadoCajon(req.params.id, estado);
+    return res.json({ ok: true, data: cajon });
+  } catch (err) {
+    return res.status(err.codigoHttp ?? 500).json({
+      ok: false,
+      mensaje: err.message,
+    });
+  }
+});
+
+// ---------------------------------------------------------------------------
+// DELETE /api/infraestructura/cajones/:id
+// Da de baja el cajón del inventario (Rol: Administrador).
+// ---------------------------------------------------------------------------
+router.delete('/cajones/:id', async (req, res) => {
+  try {
+    const baja = await eliminarCajon(req.params.id);
+    return res.json({ ok: true, data: baja });
+  } catch (err) {
+    return res.status(err.codigoHttp ?? 500).json({
+      ok: false,
       mensaje: err.message,
     });
   }

@@ -1,12 +1,120 @@
 @import "tailwindcss";
 
-/* Reset del contenedor raíz que venía del scaffold de Vite */
+/*
+ * Sistema visual ParkControl (fijado por el cliente).
+ * Canvas mate, tarjetas blancas con borde de 1px, azul de señal para la acción
+ * primaria y tintes sólidos para el estado de los cajones.
+ */
+@theme {
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, "SF Mono", Menlo, monospace;
+
+  --color-canvas: #f3f4f6;
+  --color-surface: #ffffff;
+  --color-line: #d1d5db;
+  --color-line-soft: #e5e7eb;
+  --color-field-line: #6b7280;
+  --color-ink: #111827;
+  --color-ink-2: #374151;
+  --color-ink-3: #4b5563;
+  --color-ink-4: #6b7280;
+  --color-brand: #1d4ed8;
+  --color-brand-strong: #1e40af;
+  --color-free-bg: #dcfce7;
+  --color-free-ink: #15803d;
+  --color-busy-bg: #fee2e2;
+  --color-busy-ink: #b91c1c;
+  --color-maint-bg: #fef3c7;
+  --color-maint-ink: #b45309;
+
+  --radius-card: 8px;
+  --radius-control: 6px;
+
+  /* A partir de aquí el tablero pasa a la columna izquierda. */
+  --breakpoint-wide: 1440px;
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100svh;
+    background-color: var(--color-canvas);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  h1,
+  h2,
+  h3,
+  p,
+  dl,
+  dd,
+  dt,
+  figure {
+    margin: 0;
+  }
+
+  ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  /* Un solo tratamiento de foco para toda la aplicación. */
+  :focus-visible {
+    outline: 2px solid var(--color-brand);
+    outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+@layer components {
+  /*
+   * Rejilla del tablero de cajones. Se declara con media queries explícitas
+   * porque el número de columnas cambia dos veces: 1 en teléfono, 2 en tablet
+   * retrato, 4 en la franja horizontal y otra vez 1 cuando el tablero pasa a la
+   * columna lateral a partir de 1440px.
+   */
+  .rejilla-cajones {
+    display: grid;
+    gap: 1px;
+    grid-template-columns: 1fr;
+  }
+
+  @media (min-width: 640px) {
+    .rejilla-cajones {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+
+  @media (min-width: 1024px) {
+    .rejilla-cajones {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+  }
+
+  @media (min-width: 1440px) {
+    .rejilla-cajones {
+      grid-template-columns: 1fr;
+    }
+  }
+}
+
 #root {
-  width: 100%;
-  max-width: 100%;
-  margin: 0;
-  text-align: left;
-  border: none;
   min-height: 100svh;
-  display: block;
 }

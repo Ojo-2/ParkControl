@@ -9,6 +9,10 @@ import cors    from 'cors';
 
 import routerEstancias      from './routes/estancias.js';
 import routerInfraestructura from './routes/infraestructura.js';
+import routerAutenticacion  from './routes/autenticacion.js';
+import routerUsuarios       from './routes/usuarios.js';
+import routerTarifas        from './routes/tarifas.js';
+import routerReportes       from './routes/reportes.js';
 
 const app  = express();
 const PORT = process.env.PORT ?? 3000;
@@ -24,6 +28,10 @@ app.use(express.json());
 // ---------------------------------------------------------------------------
 app.use('/api/estancias',       routerEstancias);
 app.use('/api/infraestructura', routerInfraestructura);
+app.use('/api/autenticacion',   routerAutenticacion);
+app.use('/api/usuarios',        routerUsuarios);
+app.use('/api/tarifas',         routerTarifas);
+app.use('/api/reportes',        routerReportes);
 
 // Health-check básico
 app.get('/api/health', (_req, res) => {

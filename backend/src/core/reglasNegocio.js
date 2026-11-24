@@ -158,6 +158,18 @@ function dividirMinutosDiurnosNocturnos(inicio, fin, inicioDiurno, finDiurno) {
 // ---------------------------------------------------------------------------
 
 /**
+ * Normaliza un porcentaje de descuento: cualquier valor fuera de 0–100,
+ * nulo o no numérico se trata como 0 %.
+ * @param {number|string} valor
+ * @returns {number}
+ */
+function normalizarPorcentaje(valor) {
+  const numero = Number(valor);
+  if (!Number.isFinite(numero)) return 0;
+  return Math.min(100, Math.max(0, numero));
+}
+
+/**
  * Calcula la tarifa de estancia con todas las reglas de negocio aplicadas.
  *
  * @param {{ fechaEntrada: Date|string, fechaSalida: Date|string, tipoVehiculo: string }} datosEstancia
@@ -168,6 +180,7 @@ function dividirMinutosDiurnosNocturnos(inicio, fin, inicioDiurno, finDiurno) {
  *   finDiurno: string,
  *   tarifaNocturnaFija: number
  * }} configuracionTarifas
+ * @param {number} [descuentoPorcentaje=0] - Promoción activa aplicada al cobro (0–100).
  *
  * @returns {{
  *   minutosTotales: number,
@@ -175,12 +188,15 @@ function dividirMinutosDiurnosNocturnos(inicio, fin, inicioDiurno, finDiurno) {
  *   fraccionesDiurnas: number,
  *   horasNocturnas: number,
  *   factorVehiculo: number,
+ *   montoSinDescuento: number,
+ *   descuentoPorcentaje: number,
+ *   descuentoMonto: number,
  *   montoTotal: number,
  *   subtotal: number,
  *   iva: number
  * }}
  */
-export function calcularTarifa(datosEstancia, configuracionTarifas) {
+export function calcularTarifa(datosEstancia, configuracionTarifas, descuentoPorcentaje = 0) {
   const { fechaEntrada, fechaSalida, tipoVehiculo } = datosEstancia;
   const {
     tarifaBaseHora,
@@ -238,9 +254,14 @@ export function calcularTarifa(datosEstancia, configuracionTarifas) {
   }
 
   // -------------------------------------------------------------------------
-  // Monto total (con IVA incluido)
+  // RN-11: Descuento por promoción (0 % cuando no se elige ninguna)
   // -------------------------------------------------------------------------
-  const montoTotal = Math.round((costoDiurno + costoNocturno) * 100) / 100;
+  const montoSinDescuento = Math.round((costoDiurno + costoNocturno) * 100) / 100;
+  const porcentaje = normalizarPorcentaje(descuentoPorcentaje);
+  const descuentoMonto = Math.round(montoSinDescuento * porcentaje) / 100;
+
+  // Monto total (con IVA incluido) después del descuento
+  const montoTotal = Math.round((montoSinDescuento - descuentoMonto) * 100) / 100;
 
   // -------------------------------------------------------------------------
   // RN-07: Desglose IVA 16%
@@ -254,6 +275,9 @@ export function calcularTarifa(datosEstancia, configuracionTarifas) {
     fraccionesDiurnas,
     horasNocturnas,
     factorVehiculo,
+    montoSinDescuento,
+    descuentoPorcentaje: porcentaje,
+    descuentoMonto,
     montoTotal,
     subtotal,
     iva,

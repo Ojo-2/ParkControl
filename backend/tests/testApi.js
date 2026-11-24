@@ -52,6 +52,29 @@ async function get(ruta) {
   return { status: res.status, body: await res.json() };
 }
 
+async function patch(ruta, body) {
+  const res = await fetch(`${BASE}${ruta}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  return { status: res.status, body: await res.json() };
+}
+
+async function put(ruta, body) {
+  const res = await fetch(`${BASE}${ruta}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  return { status: res.status, body: await res.json() };
+}
+
+async function del(ruta) {
+  const res = await fetch(`${BASE}${ruta}`, { method: 'DELETE' });
+  return { status: res.status, body: await res.json() };
+}
+
 // ---------------------------------------------------------------------------
 // Reiniciar datos antes de las pruebas
 // ---------------------------------------------------------------------------
@@ -72,9 +95,19 @@ const ESTADO_INICIAL = {
   ],
   estancias: [],
   pagos: [],
+  usuarios: [
+    { id: 'USR-1', nombre: 'Ana Ruiz', usuario: 'cajero', contrasena: 'caja1234', rol: 'CAJERO', activo: true, creadoEn: '2026-11-02T15:10:00.000Z' },
+    { id: 'USR-2', nombre: 'Luis Márquez', usuario: 'admin', contrasena: 'admin1234', rol: 'ADMINISTRADOR', activo: true, creadoEn: '2026-11-02T15:12:00.000Z' },
+  ],
+  descuentos: [
+    { id: 'DESC-1', nombre: 'Adulto mayor', porcentaje: 50, activo: true, creadoEn: '2026-11-05T17:00:00.000Z' },
+    { id: 'DESC-2', nombre: 'Cliente frecuente', porcentaje: 10, activo: true, creadoEn: '2026-11-05T17:05:00.000Z' },
+    { id: 'DESC-3', nombre: 'Promoción motocicleta', porcentaje: 20, activo: false, creadoEn: '2026-11-08T19:30:00.000Z' },
+  ],
   configuracionTarifas: {
     tarifaBaseHora: 30, cuotaFraccion15: 8,
     inicioDiurno: '06:00', finDiurno: '22:00', tarifaNocturnaFija: 50,
+    actualizadoEn: '2026-11-18T16:00:00.000Z',
   },
 };
 
@@ -290,6 +323,136 @@ await prueba('P14 – Tablero final: 4 cajones, todos DISPONIBLE', async () => {
   assertEqual(resumen.total,       4);
   assertEqual(resumen.disponibles, 4);
   assertEqual(resumen.ocupados,    0);
+});
+
+// ═══ Fase 3: sesión, tarifas, administración y reportes ═══════════════════
+
+// ── P15: Inicio de sesión correcto devuelve el rol ────────────────────────
+await prueba('P15 – Login administrador → rol ADMINISTRADOR sin contraseña', async () => {
+  const { status, body } = await post('/autenticacion/sesion', {
+    usuario: 'admin', contrasena: 'admin1234',
+  });
+
+  assertEqual(status, 200);
+  assertEqual(body.ok, true);
+  assertEqual(body.data.usuario.rol, 'ADMINISTRADOR');
+  assertEqual(body.data.usuario.contrasena, undefined, 'La contraseña no debe salir del servidor');
+  assertTrue(typeof body.data.iniciadaEn === 'string');
+});
+
+// ── P16: Credenciales inválidas con mensaje único ─────────────────────────
+await prueba('P16 – Contraseña incorrecta y cuenta inexistente → 401 con el mismo mensaje', async () => {
+  const malaClave = await post('/autenticacion/sesion', {
+    usuario: 'admin', contrasena: 'incorrecta',
+  });
+  const inexistente = await post('/autenticacion/sesion', {
+    usuario: 'fantasma', contrasena: 'admin1234',
+  });
+
+  assertEqual(malaClave.status, 401);
+  assertEqual(inexistente.status, 401);
+  assertEqual(malaClave.body.mensaje, inexistente.body.mensaje, 'El mensaje no debe revelar qué cuentas existen');
+});
+
+// ── P17: Lectura de tarifas con promociones activas primero ───────────────
+await prueba('P17 – GET tarifas: 3 promociones, las activas primero', async () => {
+  const { status, body } = await get('/tarifas');
+
+  assertEqual(status, 200);
+  assertEqual(body.data.tarifaBaseHora, 30);
+  assertEqual(body.data.descuentos.length, 3);
+  assertEqual(body.data.descuentos[0].id, 'DESC-1');
+  assertEqual(body.data.descuentos[2].id, 'DESC-3');
+});
+
+// ── P18: Validación y guardado de la política tarifaria ───────────────────
+await prueba('P18 – PUT tarifas rechaza importes ≤ 0 y acepta los válidos', async () => {
+  const invalido = await put('/tarifas', { tarifaBaseHora: 0 });
+  assertEqual(invalido.status, 422);
+
+  const franjaInvalida = await put('/tarifas', { inicioDiurno: '25:00' });
+  assertEqual(franjaInvalida.status, 422);
+
+  const valido = await put('/tarifas', { tarifaBaseHora: 32, cuotaFraccion15: 9 });
+  assertEqual(valido.status, 200);
+  assertEqual(valido.body.data.tarifaBaseHora, 32);
+  assertEqual(valido.body.data.cuotaFraccion15, 9);
+  assertTrue(valido.body.data.actualizadoEn !== null);
+});
+
+// ── P19: Estado operativo del cajón ───────────────────────────────────────
+await prueba('P19 – PATCH cajón A-01: mantenimiento y regreso a disponible', async () => {
+  const mantenimiento = await patch('/infraestructura/cajones/A-01', { estado: 'MANTENIMIENTO' });
+  assertEqual(mantenimiento.status, 200);
+  assertEqual(mantenimiento.body.data.estado, 'MANTENIMIENTO');
+
+  const disponible = await patch('/infraestructura/cajones/A-01', { estado: 'DISPONIBLE' });
+  assertEqual(disponible.body.data.estado, 'DISPONIBLE');
+
+  const invalido = await patch('/infraestructura/cajones/A-01', { estado: 'OCUPADO' });
+  assertEqual(invalido.status, 422);
+});
+
+// ── P20: Una estancia activa bloquea la baja del cajón ────────────────────
+let estanciaBajaId = null;
+
+await prueba('P20 – DELETE cajón ocupado → 409; liberado → 200', async () => {
+  const entrada = await post('/estancias/entrada', {
+    placa: 'BAJA111', tipoVehiculo: 'AUTOMOVIL', cajonId: 'A-02',
+  });
+  assertEqual(entrada.status, 201);
+  estanciaBajaId = entrada.body.data.id;
+
+  const bloqueada = await del('/infraestructura/cajones/A-02');
+  assertEqual(bloqueada.status, 409);
+  assertTrue(bloqueada.body.mensaje.includes('estancia activa'), `Mensaje inesperado: ${bloqueada.body.mensaje}`);
+
+  await post('/estancias/pago', {
+    estanciaId: estanciaBajaId, metodoPago: 'EFECTIVO', requiereFactura: false,
+  });
+
+  const liberada = await del('/infraestructura/cajones/A-03');
+  assertEqual(liberada.status, 200);
+  assertEqual(liberada.body.data.codigo, 'A-03');
+});
+
+// ── P21: Reporte diario con datos y validación de fecha ───────────────────
+await prueba('P21 – GET reporte del día: ingresos, ocupación e historial', async () => {
+  const { status, body } = await get('/reportes/dia');
+
+  assertEqual(status, 200);
+  assertTrue(body.data.ingresos.total > 0, 'El día tiene pagos registrados');
+  assertTrue(body.data.ingresos.pagos >= 2);
+  assertEqual(body.data.ocupacion.hayDatos, true);
+  assertTrue(body.data.ocupacion.porcentaje >= 0);
+  assertTrue(Array.isArray(body.data.estancias) && body.data.estancias.length > 0);
+  assertTrue(body.data.estancias[0].placa !== undefined);
+
+  const invalida = await get('/reportes/dia?fecha=2026-13-40');
+  assertEqual(invalida.status, 422);
+});
+
+// ── P22: Cuentas de usuario ───────────────────────────────────────────────
+await prueba('P22 – Alta de usuario, duplicado 409 y protección del último administrador', async () => {
+  const alta = await post('/usuarios', {
+    nombre: 'Marta Solís', usuario: 'marta', contrasena: 'marta1234', rol: 'CAJERO',
+  });
+  assertEqual(alta.status, 201);
+  assertEqual(alta.body.data.activo, true);
+  assertEqual(alta.body.data.contrasena, undefined);
+
+  const duplicado = await post('/usuarios', {
+    nombre: 'Otra Marta', usuario: 'MARTA', contrasena: 'marta1234', rol: 'CAJERO',
+  });
+  assertEqual(duplicado.status, 409);
+
+  const autoBaja = await patch('/usuarios/USR-2', { activo: false, solicitanteId: 'USR-2' });
+  assertEqual(autoBaja.status, 409);
+  assertTrue(autoBaja.body.mensaje.includes('propia cuenta'), `Mensaje inesperado: ${autoBaja.body.mensaje}`);
+
+  const bajaCajero = await patch(`/usuarios/${alta.body.data.id}`, { activo: false, solicitanteId: 'USR-2' });
+  assertEqual(bajaCajero.status, 200);
+  assertEqual(bajaCajero.body.data.activo, false);
 });
 
 // ---------------------------------------------------------------------------

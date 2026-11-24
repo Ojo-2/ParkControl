@@ -7,6 +7,7 @@
     "start": "node /home/marelins/Documents/ParkControl/backend/src/index.js",
     "dev": "node --watch /home/marelins/Documents/ParkControl/backend/src/index.js",
     "test": "node /home/marelins/Documents/ParkControl/backend/tests/testReglas.js",
+    "test:metricas": "node /home/marelins/Documents/ParkControl/backend/tests/testMetricas.js",
     "test:api": "node /home/marelins/Documents/ParkControl/backend/tests/testApi.js"
   },
   "type": "module",
