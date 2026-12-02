@@ -13,6 +13,7 @@ import routerAutenticacion  from './routes/autenticacion.js';
 import routerUsuarios       from './routes/usuarios.js';
 import routerTarifas        from './routes/tarifas.js';
 import routerReportes       from './routes/reportes.js';
+import routerSuscripciones  from './routes/suscripciones.js';
 
 const app  = express();
 const PORT = process.env.PORT ?? 3000;
@@ -32,6 +33,7 @@ app.use('/api/autenticacion',   routerAutenticacion);
 app.use('/api/usuarios',        routerUsuarios);
 app.use('/api/tarifas',         routerTarifas);
 app.use('/api/reportes',        routerReportes);
+app.use('/api/suscripciones',   routerSuscripciones);
 
 // Health-check básico
 app.get('/api/health', (_req, res) => {

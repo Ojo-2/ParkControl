@@ -44,6 +44,7 @@ function Conteos({ disponibles = 0, ocupados = 0, mantenimiento = 0, className }
 function Cajon({ cajon }) {
   const categoria = CATEGORIA[cajon.categoria] ?? { etiqueta: cajon.categoria, icono: Car };
   const Icono = categoria.icono;
+  const estaOcupado = cajon.estado === 'OCUPADO';
 
   return (
     <li className="flex min-h-[74px] flex-col justify-center gap-1.5 bg-surface px-4 py-2.5">
@@ -57,6 +58,14 @@ function Cajon({ cajon }) {
         <Icono size={14} aria-hidden="true" className="shrink-0 text-ink-4" />
         {categoria.etiqueta}
       </span>
+      {estaOcupado && cajon.placaActual && (
+        <span
+          className="mt-0.5 inline-flex items-center gap-1 rounded bg-busy-ink/10 px-1.5 py-0.5 font-mono text-[11px] font-bold tracking-widest text-busy-ink"
+          title={`Placa del vehículo estacionado: ${cajon.placaActual}`}
+        >
+          {cajon.placaActual}
+        </span>
+      )}
     </li>
   );
 }

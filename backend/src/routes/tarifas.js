@@ -38,7 +38,9 @@ router.get('/', async (_req, res) => {
 
 // ---------------------------------------------------------------------------
 // PUT /api/tarifas
-// Body: { tarifaBaseHora?, cuotaFraccion15?, tarifaNocturnaFija?, inicioDiurno?, finDiurno? }
+// Body: { tarifaBaseHora?, cuotaFraccion15?, tarifaNocturnaFija?, tarifaMoto?, inicioDiurno?, finDiurno? }
+// tarifaMoto (RN-12): tarifa para motocicletas; solo aplica a MOTOCICLETA,
+// nunca a un automóvil, y no es una promoción. Omitida conserva su valor.
 // Devuelve la política completa para refrescar la comparación vigente/nuevo.
 // ---------------------------------------------------------------------------
 router.put('/', async (req, res) => {
@@ -52,10 +54,12 @@ router.put('/', async (req, res) => {
 
 // ---------------------------------------------------------------------------
 // POST /api/tarifas/descuentos
-// Body: { nombre, porcentaje }
+// Body: { nombre, porcentaje, tipoVehiculoAplicable? }
+// tipoVehiculoAplicable (RN-12): p.ej. 'MOTOCICLETA' restringe la promoción
+// a ese tipo de vehículo registrado; no se podrá aplicar a un automóvil.
 // ---------------------------------------------------------------------------
 router.post('/descuentos', async (req, res) => {
-  const { nombre, porcentaje } = req.body ?? {};
+  const { nombre, porcentaje, tipoVehiculoAplicable } = req.body ?? {};
 
   if (!nombre || porcentaje === undefined) {
     return res.status(400).json({
@@ -65,7 +69,7 @@ router.post('/descuentos', async (req, res) => {
   }
 
   try {
-    const tarifas = await crearDescuento({ nombre, porcentaje });
+    const tarifas = await crearDescuento({ nombre, porcentaje, tipoVehiculoAplicable });
     return res.status(201).json({ ok: true, data: tarifas });
   } catch (err) {
     return responderError(res, err);
@@ -74,7 +78,7 @@ router.post('/descuentos', async (req, res) => {
 
 // ---------------------------------------------------------------------------
 // PATCH /api/tarifas/descuentos/:id
-// Body: { nombre?, porcentaje?, activo? }
+// Body: { nombre?, porcentaje?, activo?, tipoVehiculoAplicable? }
 // ---------------------------------------------------------------------------
 router.patch('/descuentos/:id', async (req, res) => {
   try {

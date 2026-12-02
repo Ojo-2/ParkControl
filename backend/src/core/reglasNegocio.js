@@ -178,7 +178,8 @@ function normalizarPorcentaje(valor) {
  *   cuotaFraccion15: number,
  *   inicioDiurno: string,
  *   finDiurno: string,
- *   tarifaNocturnaFija: number
+ *   tarifaNocturnaFija: number,
+ *   tarifaMoto?: number
  * }} configuracionTarifas
  * @param {number} [descuentoPorcentaje=0] - Promoción activa aplicada al cobro (0–100).
  *
@@ -204,10 +205,38 @@ export function calcularTarifa(datosEstancia, configuracionTarifas, descuentoPor
     inicioDiurno,
     finDiurno,
     tarifaNocturnaFija,
+    tarifaMoto,
   } = configuracionTarifas;
 
   // --- Factor por tipo de vehículo ---
   const factorVehiculo = FACTORES_VEHICULO[tipoVehiculo] ?? 1.0;
+
+  // -------------------------------------------------------------------------
+  // RN-12: Tarifa para motos (MOTOCICLETA paga menos)
+  //
+  // Además de la tarifa diurna (tarifaBaseHora) y la tarifa nocturna
+  // (tarifaNocturnaFija), existe una tarifa propia para motocicletas:
+  //   - Se aplica ÚNICAMENTE cuando el vehículo está registrado como
+  //     'MOTOCICLETA'. Nunca se aplica a un automóvil ('AUTOMOVIL') ni a
+  //     ningún otro tipo de vehículo.
+  //   - NO es un descuento ni una promoción (RN-11): es una tarifa base
+  //     distinta, no se acumula con el factor de vehículo.
+  //   - `tarifaMoto` fija la tarifa por hora de la primera hora diurna para
+  //     motocicletas; si no se configura, se conserva el factor 0.6 sobre
+  //     `tarifaBaseHora`.
+  // -------------------------------------------------------------------------
+  const esMotocicleta = tipoVehiculo === 'MOTOCICLETA';
+  const tarifaMotoNum = Number(tarifaMoto);
+  const hayTarifaMoto = tarifaMoto !== null
+    && tarifaMoto !== undefined
+    && tarifaMoto !== ''
+    && Number.isFinite(tarifaMotoNum)
+    && tarifaMotoNum >= 0;
+
+  // Tarifa aplicable a la primera hora diurna (RN-01)
+  const tarifaBaseVehiculo = esMotocicleta && hayTarifaMoto
+    ? tarifaMotoNum
+    : tarifaBaseHora * factorVehiculo;
 
   // --- Tiempo total ---
   const minutosTotales = calcularTiempoTranscurrido(fechaEntrada, fechaSalida);
@@ -233,7 +262,7 @@ export function calcularTarifa(datosEstancia, configuracionTarifas, descuentoPor
   if (diurnoMin > 0) {
     // Primera hora (RN-01)
     horasDiurnas = 1;
-    costoDiurno = tarifaBaseHora * factorVehiculo;
+    costoDiurno = tarifaBaseVehiculo;
 
     const minExcedenteDiurno = diurnoMin - 60;
     if (minExcedenteDiurno > 0) {
@@ -281,5 +310,40 @@ export function calcularTarifa(datosEstancia, configuracionTarifas, descuentoPor
     montoTotal,
     subtotal,
     iva,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// validarSuscripcionActiva  (RF-05 / RN-06)
+// ---------------------------------------------------------------------------
+
+/**
+ * Verifica si una placa tiene suscripción mensual activa a la fecha dada.
+ *
+ * Regla RN-06: si la suscripción existe, está activa y la fechaVencimiento es
+ * posterior o igual a la fecha evaluada, el cobro será $0.00.
+ *
+ * Esta función es PURA: no accede a la base de datos ni a servicios externos.
+ * El array de suscripciones se pasa como parámetro desde la capa de datos.
+ *
+ * @param {string}   placa         - Placa normalizada a evaluar.
+ * @param {Array}    suscripciones - Array de objetos suscripción del JSON.
+ * @param {Date|string} [fechaRef] - Fecha de referencia (default: ahora).
+ * @returns {{ activa: boolean, suscripcion: object|null }}
+ */
+export function validarSuscripcionActiva(placa, suscripciones = [], fechaRef) {
+  const hoy = fechaRef ? new Date(fechaRef) : new Date();
+  hoy.setHours(23, 59, 59, 999); // incluir todo el día de referencia
+
+  const suscripcion = suscripciones.find(
+    (s) =>
+      s.placa === placa &&
+      s.activa !== false &&
+      new Date(s.fechaVencimiento) >= hoy.setHours(0, 0, 0, 0),
+  );
+
+  return {
+    activa: Boolean(suscripcion),
+    suscripcion: suscripcion ?? null,
   };
 }

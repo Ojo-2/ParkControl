@@ -54,8 +54,27 @@ export async function procesarPago(datosPago) {
 }
 
 // ---------------------------------------------------------------------------
-// Sesión
+// Sesión y configuración inicial
 // ---------------------------------------------------------------------------
+
+/**
+ * GET /api/autenticacion/estado-inicial
+ * Consulta pública que informa si falta registrar el primer administrador.
+ * @returns {Promise<{ requiereConfiguracion: boolean }>}
+ */
+export async function getEstadoInicial() {
+  return request('GET', '/autenticacion/estado-inicial');
+}
+
+/**
+ * POST /api/autenticacion/registro-inicial
+ * Registra el primer administrador del sistema.
+ * @param {{ nombre: string, usuario: string, contrasena: string }} datos
+ * @returns {Promise<object>} Usuario creado (sin contraseña).
+ */
+export async function registrarAdminInicial(datos) {
+  return request('POST', '/autenticacion/registro-inicial', datos);
+}
 
 /** POST /api/autenticacion/sesion
  *  @param {{ usuario: string, contrasena: string }} credenciales
@@ -135,4 +154,68 @@ export async function eliminarCajon(id) {
 export async function getReporteDia(fecha) {
   const consulta = fecha ? `?fecha=${encodeURIComponent(fecha)}` : '';
   return request('GET', `/reportes/dia${consulta}`);
+}
+
+// ---------------------------------------------------------------------------
+// Suscripciones (RF-05 / RF-06)
+// ---------------------------------------------------------------------------
+
+/** GET /api/suscripciones?soloActivas=true */
+export async function getSuscripciones({ soloActivas = false } = {}) {
+  return request('GET', `/suscripciones${soloActivas ? '?soloActivas=true' : ''}`);
+}
+
+/** GET /api/suscripciones/placa/:placa — badge en caja */
+export async function getSuscripcionPorPlaca(placa) {
+  return request('GET', `/suscripciones/placa/${encodeURIComponent(placa)}`);
+}
+
+/** POST /api/suscripciones */
+export async function crearSuscripcion(datos) {
+  return request('POST', '/suscripciones', datos);
+}
+
+/** PATCH /api/suscripciones/:id */
+export async function renovarSuscripcion(id, cambios) {
+  return request('PATCH', `/suscripciones/${encodeURIComponent(id)}`, cambios);
+}
+
+// ---------------------------------------------------------------------------
+// Arqueo de caja
+// ---------------------------------------------------------------------------
+
+/** GET /api/suscripciones/arqueo?desde=ISO */
+export async function getArqueoCaja(desde) {
+  const q = desde ? `?desde=${encodeURIComponent(desde)}` : '';
+  return request('GET', `/suscripciones/arqueo${q}`);
+}
+
+// ---------------------------------------------------------------------------
+// OCR — lectura real de placa desde imagen
+// ---------------------------------------------------------------------------
+
+/**
+ * POST /api/estancias/ocr
+ * Envía una imagen al backend para extraer el texto de la placa con Tesseract.js.
+ *
+ * @param {File} archivo - Objeto File proveniente de un <input type="file">
+ * @returns {Promise<{ placa: string, confianza: number, textoBruto: string }>}
+ */
+export async function escanearPlacaOCR(archivo) {
+  const formData = new FormData();
+  formData.append('imagen', archivo);
+
+  const res  = await fetch(`${API_BASE}/estancias/ocr`, {
+    method: 'POST',
+    body:   formData,
+    // No incluir 'Content-Type': el navegador lo fija con el boundary correcto
+  });
+
+  const data = await res.json();
+
+  if (!res.ok || data.ok === false) {
+    throw new Error(data.mensaje ?? `Error OCR ${res.status}`);
+  }
+
+  return data;   // { ok, placa, confianza, textoBruto }
 }

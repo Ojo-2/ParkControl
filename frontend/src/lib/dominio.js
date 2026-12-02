@@ -75,3 +75,25 @@ export const ETIQUETA_ROL = Object.freeze({
  *                       minutos, estado, monto, metodoPago, folioPago }>
  * }
  */
+
+export const TIPO_PLAN = Object.freeze({
+  MENSUAL:     'MENSUAL',
+  TRIMESTRAL:  'TRIMESTRAL',
+  ANUAL:       'ANUAL',
+});
+
+export const ETIQUETA_PLAN = Object.freeze({
+  MENSUAL:    'Mensual',
+  TRIMESTRAL: 'Trimestral',
+  ANUAL:      'Anual',
+});
+
+/** Catálogo demo para el simulador OCR (RF-04). */
+export const PLACAS_DEMO_OCR = Object.freeze([
+  { placa: 'ABC123',  tipoVehiculo: 'AUTOMOVIL',  descripcion: 'Sedán blanco' },
+  { placa: 'XYZ789',  tipoVehiculo: 'MOTOCICLETA', descripcion: 'Moto roja' },
+  { placa: 'SUV001',  tipoVehiculo: 'SUV',         descripcion: 'Camioneta negra' },
+  { placa: 'RV001',   tipoVehiculo: 'AUTOMOVIL',   descripcion: 'Abonado – Roberto Vega' },
+  { placa: 'ET200',   tipoVehiculo: 'AUTOMOVIL',   descripcion: 'Abonada – Elena Torres' },
+  { placa: 'TEST99',  tipoVehiculo: 'AUTOMOVIL',   descripcion: 'Vehículo de prueba' },
+]);

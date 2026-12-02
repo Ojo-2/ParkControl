@@ -1,9 +1,11 @@
-import { useState } from 'react';
-import { LogIn, LogOut } from 'lucide-react';
+import { useRef, useState } from 'react';
+import { LogIn, LogOut, LogOut as CerrarIcon } from 'lucide-react';
 import Pestanas from '../components/ui/Pestanas.jsx';
 import PanelEntrada from '../components/PanelEntrada.jsx';
 import PanelSalida from '../components/PanelSalida.jsx';
 import TableroCajones from '../components/TableroCajones.jsx';
+import ModalArqueo from '../components/ModalArqueo.jsx';
+import Button from '../components/ui/Button.jsx';
 import { useMapaCajones } from '../hooks/useMapaCajones.js';
 
 const TABS = [
@@ -11,26 +13,55 @@ const TABS = [
   { id: 'salida', etiqueta: 'Cobrar salida', icono: LogOut },
 ];
 
-/**
- * Caja: las dos operaciones del turno y el tablero de ocupación.
- * El tablero es una franja bajo la operación y, a partir de 1440px, la
- * columna izquierda; el orden del DOM no cambia (primero la tarea).
- */
 export default function Operacion() {
   const [tab, setTab] = useState('entrada');
   const { pisos, cargando, error, actualizadoEn, recargar } = useMapaCajones();
+  const recargarTarifas = useRef(null);
+
+  // Cierre de caja
+  const [mostrarArqueo, setMostrarArqueo] = useState(false);
+  const [inicioTurno, setInicioTurno]     = useState(() => {
+    // Recuperar desde localStorage para persistir entre recargas
+    return localStorage.getItem('pc_inicio_turno') ?? new Date().toISOString();
+  });
+
+  function cambiarTab(siguiente) {
+    setTab(siguiente);
+    if (siguiente === 'salida') recargarTarifas.current?.();
+  }
+
+  function confirmarCierre() {
+    // Reiniciar el turno
+    const nuevaFecha = new Date().toISOString();
+    setInicioTurno(nuevaFecha);
+    localStorage.setItem('pc_inicio_turno', nuevaFecha);
+    setMostrarArqueo(false);
+  }
 
   return (
     <>
-      <Pestanas
-        items={TABS}
-        activa={tab}
-        onCambiar={setTab}
-        ariaLabel="Operaciones de caja"
-        panelId="panel-operaciones"
-      />
+      {/* Encabezado con botón de cierre de caja */}
+      <div className="mb-4 flex items-center justify-between gap-3">
+        <Pestanas
+          items={TABS}
+          activa={tab}
+          onCambiar={cambiarTab}
+          ariaLabel="Operaciones de caja"
+          panelId="panel-operaciones"
+        />
+        <Button
+          tamano={44}
+          onClick={() => setMostrarArqueo(true)}
+          className="shrink-0"
+          aria-label="Cierre de caja"
+          title="Cierre de caja / Arqueo de turno"
+        >
+          <CerrarIcon size={15} aria-hidden="true" />
+          <span className="hidden sm:inline">Cierre de caja</span>
+        </Button>
+      </div>
 
-      <div className="mt-4 grid gap-4 wide:grid-cols-[368px_minmax(0,1fr)] wide:items-start">
+      <div className="grid gap-4 wide:grid-cols-[368px_minmax(0,1fr)] wide:items-start">
         <div
           id="panel-operaciones"
           role="tabpanel"
@@ -41,7 +72,11 @@ export default function Operacion() {
             <PanelEntrada pisos={pisos} cargandoTablero={cargando} onRegistrado={recargar} />
           </div>
           <div hidden={tab !== 'salida'}>
-            <PanelSalida pisos={pisos} onPagado={recargar} />
+            <PanelSalida
+              pisos={pisos}
+              onPagado={recargar}
+              onListo={(fn) => { recargarTarifas.current = fn; }}
+            />
           </div>
         </div>
 
@@ -55,6 +90,14 @@ export default function Operacion() {
           />
         </div>
       </div>
+
+      {mostrarArqueo && (
+        <ModalArqueo
+          inicioTurno={inicioTurno}
+          onCerrar={() => setMostrarArqueo(false)}
+          onConfirmar={confirmarCierre}
+        />
+      )}
     </>
   );
 }

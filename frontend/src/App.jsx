@@ -4,15 +4,17 @@ import Operacion from './views/Operacion.jsx';
 import Reportes from './views/Reportes.jsx';
 import Tarifas from './views/Tarifas.jsx';
 import Administracion from './views/Administracion.jsx';
+import Suscripciones from './views/Suscripciones.jsx';
 import SinPermiso from './views/SinPermiso.jsx';
 import { useSesion } from './hooks/useSesion.js';
 import { useRuta } from './hooks/useRuta.js';
 import { VISTAS, VISTA_INICIAL, puedeVer } from './lib/rutas.js';
 
 const CONTENIDO = {
-  [VISTAS.CAJA]: Operacion,
-  [VISTAS.REPORTES]: Reportes,
-  [VISTAS.TARIFAS]: Tarifas,
+  [VISTAS.CAJA]:           Operacion,
+  [VISTAS.REPORTES]:       Reportes,
+  [VISTAS.TARIFAS]:        Tarifas,
+  [VISTAS.SUSCRIPCIONES]:  Suscripciones,
   [VISTAS.ADMINISTRACION]: Administracion,
 };
 

@@ -10,9 +10,51 @@
  */
 
 import { Router } from 'express';
-import { autenticar } from '../data/almacenamiento.js';
+import {
+  autenticar,
+  verificarEstadoInicial,
+  registrarAdminInicial,
+} from '../data/almacenamiento.js';
 
 const router = Router();
+
+// ---------------------------------------------------------------------------
+// GET /api/autenticacion/estado-inicial
+// Consulta pública: informa si es necesario registrar el primer administrador.
+// No requiere sesión; es el primer endpoint que llama el frontend al arrancar.
+// ---------------------------------------------------------------------------
+router.get('/estado-inicial', async (_req, res) => {
+  try {
+    const estado = await verificarEstadoInicial();
+    return res.json({ ok: true, data: estado });
+  } catch (err) {
+    return res.status(err.codigoHttp ?? 500).json({ ok: false, mensaje: err.message });
+  }
+});
+
+// ---------------------------------------------------------------------------
+// POST /api/autenticacion/registro-inicial
+// Crea el primer administrador del sistema. Se auto-bloquea en el servidor
+// en cuanto ya existe uno, independientemente del estado del cliente.
+// Body: { nombre, usuario, contrasena }
+// ---------------------------------------------------------------------------
+router.post('/registro-inicial', async (req, res) => {
+  const { nombre, usuario, contrasena } = req.body ?? {};
+
+  if (!nombre || !usuario || !contrasena) {
+    return res.status(400).json({
+      ok: false,
+      mensaje: 'Campos requeridos: nombre, usuario, contrasena',
+    });
+  }
+
+  try {
+    const nuevo = await registrarAdminInicial({ nombre, usuario, contrasena });
+    return res.status(201).json({ ok: true, data: nuevo });
+  } catch (err) {
+    return res.status(err.codigoHttp ?? 500).json({ ok: false, mensaje: err.message });
+  }
+});
 
 // ---------------------------------------------------------------------------
 // POST /api/autenticacion/sesion

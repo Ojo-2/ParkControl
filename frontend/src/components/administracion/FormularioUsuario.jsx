@@ -4,6 +4,7 @@ import { PasswordField, SelectField, TextField } from '../ui/Campos.jsx';
 import Aviso from '../ui/Aviso.jsx';
 import { crearUsuario } from '../../services/api.js';
 import { ETIQUETA_ROL, ROL } from '../../lib/dominio.js';
+import { imprimirCredenciales } from '../../lib/imprimirCredenciales.js';
 
 function normalizarIdentificador(valor) {
   return valor
@@ -37,6 +38,14 @@ export default function FormularioUsuario({ onCreado, onCancelar }) {
 
     try {
       const nuevo = await crearUsuario({ nombre: nombre.trim(), usuario, contrasena, rol });
+      // Generar comprobante PDF antes de limpiar el formulario
+      imprimirCredenciales({
+        nombre:    nuevo.nombre,
+        usuario:   nuevo.usuario,
+        contrasena,          // se usa antes de que sea descartada
+        rol:       nuevo.rol,
+        creadoEn:  nuevo.creadoEn,
+      });
       onCreado(nuevo);
     } catch (error) {
       if (error.message.includes('usuario')) {

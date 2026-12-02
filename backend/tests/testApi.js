@@ -237,6 +237,30 @@ await prueba('P8 – Consulta salida: cotización con montoTotal > 0', async () 
   assertEqual(body.data.estancia.estado, 'ACTIVA');
 });
 
+// ── RN-12: promoción para motocicletas no se aplica a un automóvil ─────────
+await prueba('P8b – RN-12: promoción MOTOCICLETA no se aplica a AUTOMOVIL registrado (422); sí a moto (200)', async () => {
+  // Activar la promoción moto (DESC-3) restringida a MOTOCICLETA
+  const activacion = await patch('/tarifas/descuentos/DESC-3', {
+    activo: true, tipoVehiculoAplicable: 'MOTOCICLETA',
+  });
+  assertEqual(activacion.status, 200, `No se pudo activar la promoción moto: ${JSON.stringify(activacion.body)}`);
+
+  // Vehículo registrado como AUTOMOVIL → no se puede aplicar
+  const auto = await get('/estancias/salida/ABC123?descuentoId=DESC-3');
+  assertEqual(auto.status, 422, `AUTOMOVIL no debería poder usar promoción moto: ${JSON.stringify(auto.body)}`);
+  assertEqual(auto.body.ok, false);
+
+  // Vehículo registrado como MOTOCICLETA → sí se puede aplicar
+  const moto = await get('/estancias/salida/XYZ789?descuentoId=DESC-3');
+  assertEqual(moto.status, 200, `MOTOCICLETA debería poder usar promoción moto: ${JSON.stringify(moto.body)}`);
+  assertEqual(moto.body.data.cotizacion.descuentoPorcentaje, 20);
+
+  // Una promoción sin restricción (adulto mayor) sigue aplicable a autos
+  const adultoMayor = await get('/estancias/salida/ABC123?descuentoId=DESC-1');
+  assertEqual(adultoMayor.status, 200);
+  assertEqual(adultoMayor.body.data.cotizacion.descuentoPorcentaje, 50);
+});
+
 // ── P9: Registrar pago – cierra estancia y libera cajón ───────────────────
 await prueba('P9 – Pago EFECTIVO: estancia FINALIZADA + cajón A-01 DISPONIBLE', async () => {
   assertTrue(estanciaId !== null, 'estanciaId no fue capturado en P3');

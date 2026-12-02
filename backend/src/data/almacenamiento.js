@@ -16,6 +16,7 @@ import { normalizarPlaca }              from '../utils/normalizador.js';
 import {
   validarCompatibilidadCajon,
   calcularTarifa,
+  validarSuscripcionActiva,
 }                                       from '../core/reglasNegocio.js';
 import {
   calcularOcupacion,
@@ -120,12 +121,25 @@ function generarTokenAutofacturacion() {
 // ---------------------------------------------------------------------------
 
 /**
- * Retorna pisos y cajones con sus estados actuales, agrupados.
+ * Retorna pisos con cajones enriquecidos: si el cajón está OCUPADO agrega
+ * la placa del vehículo estacionado (campo `placaActual`).
  * @returns {Promise<{ pisos: Array, cajones: Array }>}
  */
 export async function obtenerEstadoMatriz() {
-  const { pisos, cajones } = await leerDatos();
-  return { pisos, cajones };
+  const { pisos, cajones, estancias } = await leerDatos();
+
+  // Construir mapa rápido estanciaId → placa
+  const placaPorEstancia = {};
+  for (const e of estancias ?? []) {
+    if (e.estado === 'ACTIVA') placaPorEstancia[e.id] = e.placa;
+  }
+
+  const cajonesEnriquecidos = cajones.map((c) => ({
+    ...c,
+    placaActual: c.estanciaActivaId ? (placaPorEstancia[c.estanciaActivaId] ?? null) : null,
+  }));
+
+  return { pisos, cajones: cajonesEnriquecidos };
 }
 
 /**
@@ -244,19 +258,26 @@ export async function consultarSalida(placa, descuentoId) {
     throw err;
   }
 
-  const descuento  = resolverDescuento(datos, descuentoId);
+  const descuento  = resolverDescuento(datos, descuentoId, estancia.tipoVehiculo);
   const ahora      = new Date().toISOString();
-  const cotizacion = calcularTarifa(
-    {
-      fechaEntrada:  estancia.fechaEntrada,
-      fechaSalida:   ahora,
-      tipoVehiculo:  estancia.tipoVehiculo,
-    },
-    datos.configuracionTarifas,
-    descuento?.porcentaje ?? 0
+
+  // RN-06: suscripción activa → cotización en $0
+  const { activa: esAbonado, suscripcion } = validarSuscripcionActiva(
+    placaNorm,
+    datos.suscripciones ?? [],
   );
 
-  return { estancia, cotizacion, descuento };
+  const cotizacion = esAbonado
+    ? { minutosTotales: 0, horasDiurnas: 0, fraccionesDiurnas: 0, horasNocturnas: 0,
+        factorVehiculo: 1, montoSinDescuento: 0, descuentoPorcentaje: 100,
+        descuentoMonto: 0, montoTotal: 0, subtotal: 0, iva: 0 }
+    : calcularTarifa(
+        { fechaEntrada: estancia.fechaEntrada, fechaSalida: ahora, tipoVehiculo: estancia.tipoVehiculo },
+        datos.configuracionTarifas,
+        descuento?.porcentaje ?? 0,
+      );
+
+  return { estancia, cotizacion, descuento, suscripcion: suscripcion ?? null, esAbonado };
 }
 
 /**
@@ -291,17 +312,24 @@ export async function registrarPago({
   }
 
   // 2. Calcular tarifa final al momento del pago, con la promoción elegida
-  const descuento = resolverDescuento(datos, descuentoId);
+  const descuento = resolverDescuento(datos, descuentoId, estancia.tipoVehiculo);
   const fechaSalida = new Date().toISOString();
-  const tarifa = calcularTarifa(
-    {
-      fechaEntrada:  estancia.fechaEntrada,
-      fechaSalida,
-      tipoVehiculo:  estancia.tipoVehiculo,
-    },
-    datos.configuracionTarifas,
-    descuento?.porcentaje ?? 0
+
+  // RN-06: suscripción activa → cobro $0.00
+  const { activa: esAbonado, suscripcion } = validarSuscripcionActiva(
+    estancia.placa,
+    datos.suscripciones ?? [],
   );
+
+  const tarifa = esAbonado
+    ? { minutosTotales: 0, horasDiurnas: 0, fraccionesDiurnas: 0, horasNocturnas: 0,
+        factorVehiculo: 1, montoSinDescuento: 0, descuentoPorcentaje: 100,
+        descuentoMonto: 0, montoTotal: 0, subtotal: 0, iva: 0 }
+    : calcularTarifa(
+        { fechaEntrada: estancia.fechaEntrada, fechaSalida, tipoVehiculo: estancia.tipoVehiculo },
+        datos.configuracionTarifas,
+        descuento?.porcentaje ?? 0,
+      );
 
   // 3. Estado de facturación (RN-08)
   const estadoFacturacion = requiereFactura && datosFiscales
@@ -337,6 +365,10 @@ export async function registrarPago({
             porcentaje: descuento.porcentaje,
             monto:      tarifa.descuentoMonto,
           }
+        : null,
+      suscripcion: esAbonado
+        ? { id: suscripcion.id, titular: suscripcion.nombre, placa: suscripcion.placa,
+            etiqueta: 'Abonado / Suscripción Vigente', vencimiento: suscripcion.fechaVencimiento }
         : null,
     },
     detallesPago: {
@@ -521,6 +553,90 @@ export async function autenticar({ usuario, contrasena } = {}) {
 }
 
 // ---------------------------------------------------------------------------
+// Configuración inicial (First-Run Setup)
+// ---------------------------------------------------------------------------
+
+/**
+ * Verifica si ya existe al menos un usuario con rol ADMINISTRADOR.
+ * Esta consulta es pública: se usa antes de que haya cualquier sesión.
+ *
+ * @returns {Promise<{ requiereConfiguracion: boolean }>}
+ */
+export async function verificarEstadoInicial() {
+  const datos = await leerDatos();
+  const tieneAdmin = (datos.usuarios ?? []).some(
+    (u) => u.rol === 'ADMINISTRADOR' && u.activo !== false,
+  );
+  return { requiereConfiguracion: !tieneAdmin };
+}
+
+/**
+ * Registra el primer administrador del sistema.
+ * Solo tiene efecto si aún no existe ningún usuario con rol ADMINISTRADOR;
+ * en caso contrario lanza 403 para impedir el acceso desde pantallas antiguas.
+ *
+ * Usa exactamente el mismo mecanismo de almacenamiento que `crearUsuario`
+ * (contraseña en texto plano, coherente con la capa de autenticación actual).
+ *
+ * @param {{ nombre: string, usuario: string, contrasena: string }} payload
+ * @returns {Promise<object>} Usuario creado, sin contraseña.
+ */
+export async function registrarAdminInicial({ nombre, usuario, contrasena } = {}) {
+  const datos = await leerDatos();
+
+  // Guardia de servidor: rechazar si ya existe un admin, independientemente
+  // de lo que el cliente piense que sabe.
+  const yaExisteAdmin = (datos.usuarios ?? []).some(
+    (u) => u.rol === 'ADMINISTRADOR' && u.activo !== false,
+  );
+  if (yaExisteAdmin) {
+    throw errorHttp('El administrador inicial ya fue configurado.', 403);
+  }
+
+  // Validaciones idénticas a crearUsuario, sin el campo rol (siempre ADMINISTRADOR).
+  const nombreLimpio = String(nombre ?? '').trim();
+  const identificador = String(usuario ?? '').trim();
+
+  if (nombreLimpio.length < 2) {
+    throw errorHttp('El nombre debe tener al menos 2 caracteres.', 422);
+  }
+  if (!/^[A-Za-z0-9._-]{3,20}$/.test(identificador)) {
+    throw errorHttp(
+      'El usuario debe tener entre 3 y 20 caracteres: letras, números, punto, guion o guion bajo.',
+      422,
+    );
+  }
+  if (String(contrasena ?? '').length < LARGO_MINIMO_CONTRASENA) {
+    throw errorHttp(
+      `La contraseña debe tener al menos ${LARGO_MINIMO_CONTRASENA} caracteres.`,
+      422,
+    );
+  }
+
+  const duplicado = (datos.usuarios ?? []).find(
+    (u) => u.usuario.toLowerCase() === identificador.toLowerCase(),
+  );
+  if (duplicado) {
+    throw errorHttp(`Ya existe una cuenta con el usuario '${identificador}'.`, 409);
+  }
+
+  const nuevoAdmin = {
+    id: `USR-${Date.now()}`,
+    nombre: nombreLimpio,
+    usuario: identificador,
+    contrasena: String(contrasena),
+    rol: 'ADMINISTRADOR',
+    activo: true,
+    creadoEn: new Date().toISOString(),
+  };
+
+  datos.usuarios = [...(datos.usuarios ?? []), nuevoAdmin];
+  await guardarDatos(datos);
+
+  return usuarioPublico(nuevoAdmin);
+}
+
+// ---------------------------------------------------------------------------
 // Usuarios
 // ---------------------------------------------------------------------------
 
@@ -686,6 +802,7 @@ function tarifasPublicas(datos) {
     tarifaBaseHora: config.tarifaBaseHora,
     cuotaFraccion15: config.cuotaFraccion15,
     tarifaNocturnaFija: config.tarifaNocturnaFija,
+    tarifaMoto: config.tarifaMoto ?? null,
     inicioDiurno: config.inicioDiurno,
     finDiurno: config.finDiurno,
     actualizadoEn: config.actualizadoEn ?? null,
@@ -697,8 +814,18 @@ function tarifasPublicas(datos) {
  * Busca una promoción activa por id. Sin id devuelve null (sin descuento).
  * Un id explícito que no resuelve se rechaza para que una pantalla
  * desactualizada no cobre de más en silencio.
+ *
+ * RN-12: una promoción puede restringirse por tipo de vehículo con
+ * `tipoVehiculoAplicable` (p.ej. 'MOTOCICLETA'). Si está definida, la
+ * promoción NO se puede aplicar a un vehículo con otro tipo registrado:
+ * en particular, una promoción para motos nunca se aplica a un automóvil
+ * (`tipoVehiculo` 'AUTOMOVIL', tal como se registró la estancia).
+ *
+ * @param {object} datos
+ * @param {string|null|undefined} descuentoId
+ * @param {string|null|undefined} tipoVehiculo - Tipo registrado en la estancia.
  */
-function resolverDescuento(datos, descuentoId) {
+function resolverDescuento(datos, descuentoId, tipoVehiculo = null) {
   if (!descuentoId) return null;
 
   const descuento = (datos.descuentos ?? []).find(
@@ -706,6 +833,17 @@ function resolverDescuento(datos, descuentoId) {
   );
   if (!descuento) {
     throw errorHttp('La promoción seleccionada no está activa.', 422);
+  }
+
+  const tipoAplicable = descuento.tipoVehiculoAplicable ?? null;
+  if (tipoAplicable) {
+    const tipoRegistrado = String(tipoVehiculo ?? '').trim().toUpperCase();
+    if (tipoRegistrado !== String(tipoAplicable).trim().toUpperCase()) {
+      throw errorHttp(
+        `La promoción '${descuento.nombre}' solo se puede aplicar a vehículos registrados como ${tipoAplicable}; no se puede aplicar a ${tipoRegistrado || 'tipo no registrado'}.`,
+        422,
+      );
+    }
   }
 
   return { id: descuento.id, nombre: descuento.nombre, porcentaje: descuento.porcentaje };
@@ -727,6 +865,7 @@ export async function obtenerTarifas() {
  *   tarifaBaseHora?: number,
  *   cuotaFraccion15?: number,
  *   tarifaNocturnaFija?: number,
+ *   tarifaMoto?: number,
  *   inicioDiurno?: string,
  *   finDiurno?: string
  * }} cambios
@@ -754,6 +893,17 @@ export async function actualizarTarifas(cambios = {}) {
     finDiurno: validarHora(cambios.finDiurno ?? actual.finDiurno, 'finDiurno'),
   };
 
+  // RN-12: tarifa para motos (MOTOCICLETA paga menos). Opcional: si no se
+  // define, las motos pagan el factor 0.6 sobre tarifaBaseHora. NO es una
+  // promoción y nunca se aplica a un automóvil registrado como AUTOMOVIL.
+  if ((cambios.tarifaMoto !== undefined && cambios.tarifaMoto !== null) || actual.tarifaMoto !== undefined) {
+    siguiente.tarifaMoto = numeroTarifa(
+      cambios.tarifaMoto ?? actual.tarifaMoto,
+      'tarifaMoto',
+      { permitirCero: true },
+    );
+  }
+
   if (siguiente.inicioDiurno === siguiente.finDiurno) {
     throw errorHttp('La franja diurna no puede iniciar y terminar a la misma hora.', 422);
   }
@@ -767,8 +917,11 @@ export async function actualizarTarifas(cambios = {}) {
   return tarifasPublicas(datos);
 }
 
+// Tipos de vehículo registrados válidos (RN-12)
+const TIPOS_VEHICULO_PROMO = ['AUTOMOVIL', 'MOTOCICLETA', 'SUV'];
+
 /** Valida y normaliza los campos de una promoción. */
-function validarDescuento({ nombre, porcentaje, activo }, parcial = false) {
+function validarDescuento({ nombre, porcentaje, activo, tipoVehiculoAplicable }, parcial = false) {
   const resultado = {};
 
   if (!parcial || nombre !== undefined) {
@@ -791,17 +944,34 @@ function validarDescuento({ nombre, porcentaje, activo }, parcial = false) {
     resultado.activo = Boolean(activo);
   }
 
+  // RN-12: restricción opcional por tipo de vehículo registrado.
+  // null / '' / ausente = aplicable a cualquier tipo.
+  if (tipoVehiculoAplicable !== undefined) {
+    if (tipoVehiculoAplicable === null || String(tipoVehiculoAplicable).trim() === '') {
+      resultado.tipoVehiculoAplicable = null;
+    } else {
+      const tipo = String(tipoVehiculoAplicable).trim().toUpperCase();
+      if (!TIPOS_VEHICULO_PROMO.includes(tipo)) {
+        throw errorHttp(
+          `tipoVehiculoAplicable debe ser uno de: ${TIPOS_VEHICULO_PROMO.join(', ')} (o vacío para cualquier tipo).`,
+          422,
+        );
+      }
+      resultado.tipoVehiculoAplicable = tipo;
+    }
+  }
+
   return resultado;
 }
 
 /**
  * Crea una promoción de descuento aplicable en caja.
- * @param {{ nombre: string, porcentaje: number }} payload
+ * @param {{ nombre: string, porcentaje: number, tipoVehiculoAplicable?: string|null }} payload
  * @returns {Promise<object>} Política tarifaria completa.
  */
-export async function crearDescuento({ nombre, porcentaje } = {}) {
+export async function crearDescuento({ nombre, porcentaje, tipoVehiculoAplicable } = {}) {
   const datos = await leerDatos();
-  const campos = validarDescuento({ nombre, porcentaje });
+  const campos = validarDescuento({ nombre, porcentaje, tipoVehiculoAplicable });
 
   datos.descuentos = [
     ...(datos.descuentos ?? []),
@@ -820,7 +990,7 @@ export async function crearDescuento({ nombre, porcentaje } = {}) {
 /**
  * Actualiza o archiva una promoción existente.
  * @param {string} id
- * @param {{ nombre?: string, porcentaje?: number, activo?: boolean }} cambios
+ * @param {{ nombre?: string, porcentaje?: number, activo?: boolean, tipoVehiculoAplicable?: string|null }} cambios
  * @returns {Promise<object>} Política tarifaria completa.
  */
 export async function actualizarDescuento(id, cambios = {}) {
@@ -880,5 +1050,236 @@ export async function obtenerReporteDia(fecha) {
     ingresos,
     ocupacion,
     estancias: construirHistorial(estanciasDelDia, datos.pagos),
+  };
+}
+
+// ===========================================================================
+// Suscripciones (RF-05 / RF-06)
+// ===========================================================================
+
+/**
+ * Proyección pública de una suscripción (nunca expone campos internos).
+ */
+function suscripcionPublica(s) {
+  return {
+    id:               s.id,
+    nombre:           s.nombre,
+    telefono:         s.telefono ?? null,
+    placa:            s.placa,
+    tipoVehiculo:     s.tipoVehiculo ?? null,
+    tipoPlan:         s.tipoPlan,
+    cantidadPeriodos: s.cantidadPeriodos ?? null,
+    montoPagado:      s.montoPagado ?? null,
+    metodoCobro:      s.metodoCobro ?? null,
+    fechaInicio:      s.fechaInicio,
+    fechaVencimiento: s.fechaVencimiento,
+    activa:           s.activa !== false,
+    creadoEn:         s.creadoEn,
+  };
+}
+
+/**
+ * Verifica si la fecha de vencimiento es una ISO date válida y futura/presente.
+ */
+function validarFechaISO(valor, etiqueta) {
+  const str = String(valor ?? '').trim();
+  if (!/^\d{4}-\d{2}-\d{2}/.test(str)) {
+    throw errorHttp(`El campo ${etiqueta} debe ser una fecha ISO (YYYY-MM-DD).`, 422);
+  }
+  const d = new Date(str);
+  if (Number.isNaN(d.getTime())) {
+    throw errorHttp(`El campo ${etiqueta} no es una fecha válida.`, 422);
+  }
+  return d.toISOString();
+}
+
+/**
+ * Lista todas las suscripciones del sistema.
+ * @param {{ soloActivas?: boolean }} [opciones]
+ * @returns {Promise<Array>}
+ */
+export async function obtenerSuscripciones({ soloActivas = false } = {}) {
+  const datos = await leerDatos();
+  const lista = (datos.suscripciones ?? []).map(suscripcionPublica);
+  if (soloActivas) {
+    const hoy = new Date();
+    return lista.filter(
+      (s) => s.activa && new Date(s.fechaVencimiento) >= hoy,
+    );
+  }
+  return lista;
+}
+
+/**
+ * Busca la suscripción activa para una placa (para badge en caja).
+ * @param {string} placa
+ * @returns {Promise<object|null>}
+ */
+export async function buscarSuscripcionPorPlaca(placa) {
+  const placaNorm = normalizarPlaca(placa);
+  const datos     = await leerDatos();
+  const hoy       = new Date();
+  const s = (datos.suscripciones ?? []).find(
+    (s) => s.placa === placaNorm && s.activa !== false && new Date(s.fechaVencimiento) >= hoy,
+  );
+  return s ? suscripcionPublica(s) : null;
+}
+
+/**
+ * Crea una nueva suscripción.
+ * @param {{ nombre, telefono?, placa, tipoPlan, fechaInicio, fechaVencimiento }} payload
+ * @returns {Promise<object>}
+ */
+export async function crearSuscripcion({
+  nombre, telefono, placa, tipoVehiculo,
+  tipoPlan, cantidadPeriodos,
+  fechaInicio, fechaVencimiento,
+  montoPagado, metodoCobro,
+}) {
+  const datos = await leerDatos();
+
+  const nombreLimpio = String(nombre ?? '').trim();
+  if (nombreLimpio.length < 2) throw errorHttp('El nombre debe tener al menos 2 caracteres.', 422);
+
+  const placaNorm = normalizarPlaca(placa);
+  const planesValidos = ['MENSUAL', 'TRIMESTRAL', 'ANUAL'];
+  if (!planesValidos.includes(tipoPlan)) {
+    throw errorHttp(`tipoPlan inválido. Opciones: ${planesValidos.join(', ')}`, 422);
+  }
+
+  // Validar tipoVehiculo (opcional pero debe ser válido si viene)
+  const tiposValidos = ['AUTOMOVIL', 'SUV', 'MOTOCICLETA'];
+  const tipoNorm = tipoVehiculo ? String(tipoVehiculo).trim().toUpperCase() : null;
+  if (tipoNorm && !tiposValidos.includes(tipoNorm)) {
+    throw errorHttp(`tipoVehiculo inválido. Opciones: ${tiposValidos.join(', ')}`, 422);
+  }
+
+  // Validar que la fecha de inicio no sea pasada
+  const hoy = new Date();
+  hoy.setHours(0, 0, 0, 0);
+  const isoInicio = validarFechaISO(fechaInicio, 'fechaInicio');
+  if (new Date(isoInicio) < hoy) {
+    throw errorHttp('La fecha de inicio no puede ser anterior a hoy.', 422);
+  }
+
+  const isoVencimiento = validarFechaISO(fechaVencimiento, 'fechaVencimiento');
+  if (new Date(isoVencimiento) <= new Date(isoInicio)) {
+    throw errorHttp('La fecha de vencimiento debe ser posterior a la fecha de inicio.', 422);
+  }
+
+  // Validar monto y método de cobro
+  const montoNum = montoPagado !== undefined && montoPagado !== null ? Number(montoPagado) : null;
+  if (montoNum !== null && (!Number.isFinite(montoNum) || montoNum < 0)) {
+    throw errorHttp('El monto pagado debe ser un número mayor o igual a 0.', 422);
+  }
+  const metodosValidos = ['EFECTIVO', 'TARJETA'];
+  const metodoNorm = metodoCobro ? String(metodoCobro).trim().toUpperCase() : null;
+  if (metodoNorm && !metodosValidos.includes(metodoNorm)) {
+    throw errorHttp(`metodoCobro inválido. Opciones: ${metodosValidos.join(', ')}`, 422);
+  }
+
+  const nueva = {
+    id:               `SUB-${Date.now()}`,
+    nombre:           nombreLimpio,
+    telefono:         telefono ? String(telefono).trim() : null,
+    placa:            placaNorm,
+    tipoVehiculo:     tipoNorm,
+    tipoPlan,
+    cantidadPeriodos: cantidadPeriodos ? Number(cantidadPeriodos) : null,
+    montoPagado:      montoNum,
+    metodoCobro:      metodoNorm,
+    fechaInicio:      isoInicio,
+    fechaVencimiento: isoVencimiento,
+    activa:           true,
+    creadoEn:         new Date().toISOString(),
+  };
+
+  datos.suscripciones = [...(datos.suscripciones ?? []), nueva];
+  await guardarDatos(datos);
+  return suscripcionPublica(nueva);
+}
+
+/**
+ * Renueva (o modifica) una suscripción existente.
+ * @param {string} id
+ * @param {{ fechaVencimiento?, tipoPlan?, activa? }} cambios
+ * @returns {Promise<object>}
+ */
+export async function renovarSuscripcion(id, cambios = {}) {
+  const datos = await leerDatos();
+  const subs  = datos.suscripciones ?? [];
+  const sub   = subs.find((s) => s.id === id);
+  if (!sub) throw errorHttp(`Suscripción '${id}' no encontrada.`, 404);
+
+  if (cambios.fechaVencimiento !== undefined) {
+    sub.fechaVencimiento = validarFechaISO(cambios.fechaVencimiento, 'fechaVencimiento');
+  }
+  if (cambios.tipoPlan !== undefined) {
+    const planesValidos = ['MENSUAL', 'TRIMESTRAL', 'ANUAL'];
+    if (!planesValidos.includes(cambios.tipoPlan)) {
+      throw errorHttp(`tipoPlan inválido. Opciones: ${planesValidos.join(', ')}`, 422);
+    }
+    sub.tipoPlan = cambios.tipoPlan;
+  }
+  if (cambios.activa !== undefined) sub.activa = Boolean(cambios.activa);
+
+  await guardarDatos(datos);
+  return suscripcionPublica(sub);
+}
+
+// ---------------------------------------------------------------------------
+// Cierre de Caja / Arqueo de Turno
+// ---------------------------------------------------------------------------
+
+/**
+ * Calcula el resumen del turno activo para el arqueo de caja.
+ * El turno empieza en la fecha `desde` (ISO) si se proporciona,
+ * o toma todas las estancias/pagos del día en curso.
+ *
+ * @param {string|null} [desde] - ISO timestamp de inicio de turno (opcional).
+ * @returns {Promise<object>}
+ */
+export async function calcularArqueoCaja(desde) {
+  const datos = await leerDatos();
+  const ahora  = new Date();
+
+  const inicio = desde ? new Date(desde) : (() => {
+    const d = new Date(ahora);
+    d.setHours(0, 0, 0, 0);
+    return d;
+  })();
+
+  // Pagos realizados en el turno
+  const pagosDelTurno = (datos.pagos ?? []).filter(
+    (p) => new Date(p.creadoEn) >= inicio,
+  );
+
+  // Entradas registradas en el turno
+  const entradasDelTurno = (datos.estancias ?? []).filter(
+    (e) => new Date(e.fechaEntrada) >= inicio,
+  );
+
+  // Desglose por método
+  const porMetodo = { EFECTIVO: { pagos: 0, total: 0 }, TARJETA: { pagos: 0, total: 0 } };
+  let totalAcumulado = 0;
+
+  for (const pago of pagosDelTurno) {
+    const metodo = pago.detallesPago?.metodoPago ?? 'EFECTIVO';
+    const monto  = pago.cobro?.montoTotal ?? 0;
+    if (porMetodo[metodo]) {
+      porMetodo[metodo].pagos++;
+      porMetodo[metodo].total = Math.round((porMetodo[metodo].total + monto) * 100) / 100;
+    }
+    totalAcumulado = Math.round((totalAcumulado + monto) * 100) / 100;
+  }
+
+  return {
+    generadoEn:        ahora.toISOString(),
+    inicioTurno:       inicio.toISOString(),
+    totalEntradas:     entradasDelTurno.length,
+    totalCobros:       pagosDelTurno.length,
+    montoAcumulado:    totalAcumulado,
+    porMetodo,
+    pagos:             pagosDelTurno,
   };
 }

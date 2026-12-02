@@ -52,7 +52,7 @@ function Fila({ etiqueta, valor, grupo = false, fuerte = false }) {
   );
 }
 
-export default function PanelSalida({ pisos, onPagado }) {
+export default function PanelSalida({ pisos, onPagado, onListo }) {
   const [placa, setPlaca] = useState('');
   const [consulta, setConsulta] = useState(null);
   const [descuentoId, setDescuentoId] = useState('');
@@ -68,12 +68,20 @@ export default function PanelSalida({ pisos, onPagado }) {
   const inputPlaca = useRef(null);
   const refTitulo = useRef(null);
 
-  const { datos: tarifas } = useRecurso(() => getTarifas());
+  const { datos: tarifas, recargar: recargarTarifas } = useRecurso(() => getTarifas());
   const descuentos = (tarifas?.descuentos ?? []).filter((descuento) => descuento.activo !== false);
 
-  const estancia = consulta?.estancia ?? null;
-  const cotizacion = consulta?.cotizacion ?? null;
+  // Notificar al padre la función de refresco para que la invoque al activar
+  // este tab. Así la lista de descuentos siempre refleja lo que hay en admin.
+  useEffect(() => {
+    onListo?.(recargarTarifas);
+  }, [onListo, recargarTarifas]);
+
+  const estancia        = consulta?.estancia ?? null;
+  const cotizacion      = consulta?.cotizacion ?? null;
   const descuentoAplicado = consulta?.descuento ?? null;
+  const esAbonado       = consulta?.esAbonado ?? false;
+  const suscripcionInfo = consulta?.suscripcion ?? null;
   const pisoNombre = estancia ? pisos.find((piso) => piso.id === estancia.pisoId)?.nombre : '';
 
   useEffect(() => {
@@ -309,6 +317,17 @@ export default function PanelSalida({ pisos, onPagado }) {
                   Icono={Clock}
                 />
               </div>
+
+              {esAbonado && suscripcionInfo && (
+                <div className="mt-4 flex items-center gap-3 rounded-control border border-emerald-200 bg-emerald-50 px-3 py-2">
+                  <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-xs font-bold text-emerald-700">
+                    Abonado / Suscripción Vigente
+                  </span>
+                  <span className="text-xs text-emerald-600">
+                    {suscripcionInfo.nombre} · Plan {suscripcionInfo.tipoPlan} · Vence {suscripcionInfo.fechaVencimiento?.slice(0, 10)}
+                  </span>
+                </div>
+              )}
 
               <div className="mt-6 lg:mt-auto lg:pt-6">
                 <dl className="border-t border-line-soft">

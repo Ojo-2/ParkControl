@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Bike, Car, LogIn, RefreshCw, Truck } from 'lucide-react';
-import { registrarEntrada } from '../services/api.js';
+import { registrarEntrada, getSuscripcionPorPlaca } from '../services/api.js';
 import { categoriaCompatible, normalizarPlaca, validarPlaca } from '../lib/placa.js';
 import { conteo, fechaHora } from '../lib/formato.js';
 import Button from './ui/Button.jsx';
@@ -26,8 +26,20 @@ export default function PanelEntrada({ pisos, cargandoTablero, onRegistrado }) {
   const [errorGeneral, setErrorGeneral] = useState('');
   const [enviando, setEnviando] = useState(false);
   const [comprobante, setComprobante] = useState(null);
+  const [suscripcion, setSuscripcion] = useState(null); // badge abonado
   const inputPlaca = useRef(null);
   const refTitulo = useRef(null);
+
+  // Consultar suscripción cada vez que la placa tiene formato válido
+  useEffect(() => {
+    const placaNorm = normalizarPlaca(placa);
+    if (placaNorm.length < 3) { setSuscripcion(null); return; }
+    let cancelado = false;
+    getSuscripcionPorPlaca(placaNorm)
+      .then((s) => { if (!cancelado) setSuscripcion(s); })
+      .catch(() => { if (!cancelado) setSuscripcion(null); });
+    return () => { cancelado = true; };
+  }, [placa]);
 
   /** RN-10: sólo cajones libres de la categoría compatible con el vehículo. */
   const disponibles = useMemo(() => {
@@ -63,8 +75,9 @@ export default function PanelEntrada({ pisos, cargandoTablero, onRegistrado }) {
     if (errorGeneral) setErrorGeneral('');
   }
 
-  function alLeerPlaca(lectura) {
+  function alLeerPlaca(lectura, tipoDetectado) {
     setPlaca(normalizarPlaca(lectura));
+    if (tipoDetectado) setTipo(tipoDetectado);
     setErrorPlaca('');
     setErrorGeneral('');
   }
@@ -211,6 +224,15 @@ export default function PanelEntrada({ pisos, cargandoTablero, onRegistrado }) {
               <dt className="text-[13px] text-ink-3">Cajones libres</dt>
               <dd className="text-sm font-medium tabular-nums text-ink">{disponibles.length}</dd>
             </div>
+            {suscripcion && (
+              <div className="mt-2 flex items-center justify-between gap-4 rounded-control border border-emerald-200 bg-emerald-50 px-3 py-2">
+                <span className="text-[13px] font-semibold text-emerald-700">Abonado</span>
+                <span className="text-xs text-emerald-600 text-right leading-tight">
+                  {suscripcion.nombre}<br />
+                  Vence: {suscripcion.fechaVencimiento?.slice(0, 10)}
+                </span>
+              </div>
+            )}
           </dl>
 
           <div className="mt-auto pt-6">

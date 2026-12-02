@@ -30,180 +30,56 @@
       "categoria": "MOTOCICLETA",
       "estado": "DISPONIBLE",
       "estanciaActivaId": null
-    },
-    {
-      "id": "A-04",
-      "pisoId": "PISO-1",
-      "codigo": "A-04",
-      "categoria": "AUTOMOVIL",
-      "estado": "DISPONIBLE",
-      "estanciaActivaId": null
-    },
-    {
-      "id": "A-05",
-      "pisoId": "PISO-1",
-      "codigo": "A-05",
-      "categoria": "AUTOMOVIL",
-      "estado": "DISPONIBLE",
-      "estanciaActivaId": null
     }
   ],
   "estancias": [
     {
-      "id": "EST-1795230943598",
+      "id": "EST-1796179692289",
       "placa": "ABC123",
       "tipoVehiculo": "AUTOMOVIL",
       "cajonId": "A-01",
       "codigoCajon": "A-01",
       "pisoId": "PISO-1",
-      "fechaEntrada": "2026-11-21T01:15:43.558Z",
-      "fechaSalida": "2026-11-21T03:15:43.637Z",
+      "fechaEntrada": "2026-12-02T00:48:12.255Z",
+      "fechaSalida": "2026-12-02T02:48:12.382Z",
       "estado": "FINALIZADA",
-      "pagoId": "PAG-1795230943638"
+      "pagoId": "PAG-1796179692382"
     },
     {
-      "id": "EST-1795230943610",
+      "id": "EST-1796179692299",
       "placa": "XYZ789",
       "tipoVehiculo": "MOTOCICLETA",
       "cajonId": "M-01",
       "codigoCajon": "M-01",
       "pisoId": "PISO-1",
-      "fechaEntrada": "2026-11-21T02:15:43.603Z",
-      "fechaSalida": "2026-11-21T03:15:43.651Z",
+      "fechaEntrada": "2026-12-02T01:48:12.295Z",
+      "fechaSalida": "2026-12-02T02:48:12.392Z",
       "estado": "FINALIZADA",
-      "pagoId": "PAG-1795230943651"
+      "pagoId": "PAG-1796179692393"
     },
     {
-      "id": "EST-1795230943713",
+      "id": "EST-1796179692480",
       "placa": "BAJA111",
       "tipoVehiculo": "AUTOMOVIL",
       "cajonId": "A-02",
       "codigoCajon": "A-02",
       "pisoId": "PISO-1",
-      "fechaEntrada": "2026-11-21T03:15:43.713Z",
-      "fechaSalida": "2026-11-21T03:15:43.717Z",
+      "fechaEntrada": "2026-12-02T02:48:12.480Z",
+      "fechaSalida": "2026-12-02T02:48:12.503Z",
       "estado": "FINALIZADA",
-      "pagoId": "PAG-1795230943717"
-    },
-    {
-      "id": "EST-1795234678497",
-      "placa": "MARELI",
-      "tipoVehiculo": "SUV",
-      "cajonId": "A-01",
-      "codigoCajon": "A-01",
-      "pisoId": "PISO-1",
-      "fechaEntrada": "2026-11-21T04:17:58.497Z",
-      "fechaSalida": "2026-11-21T05:17:10.201Z",
-      "estado": "FINALIZADA",
-      "pagoId": "PAG-1795238230201"
-    },
-    {
-      "id": "EST-1795234988186",
-      "placa": "PLACA",
-      "tipoVehiculo": "SUV",
-      "cajonId": "A-02",
-      "codigoCajon": "A-02",
-      "pisoId": "PISO-1",
-      "fechaEntrada": "2026-11-21T04:23:08.186Z",
-      "fechaSalida": "2026-11-21T04:24:49.863Z",
-      "estado": "FINALIZADA",
-      "pagoId": "PAG-1795235089863"
-    },
-    {
-      "id": "EST-1795238427878",
-      "placa": "12345",
-      "tipoVehiculo": "SUV",
-      "cajonId": "A-01",
-      "codigoCajon": "A-01",
-      "pisoId": "PISO-1",
-      "fechaEntrada": "2026-11-21T05:20:27.879Z",
-      "fechaSalida": "2026-11-21T05:21:10.550Z",
-      "estado": "FINALIZADA",
-      "pagoId": "PAG-1795238470551"
-    },
-    {
-      "id": "EST-1795238565817",
-      "placa": "MARELI",
-      "tipoVehiculo": "SUV",
-      "cajonId": "A-01",
-      "codigoCajon": "A-01",
-      "pisoId": "PISO-1",
-      "fechaEntrada": "2026-11-21T05:22:45.817Z",
-      "fechaSalida": "2026-11-21T05:23:27.180Z",
-      "estado": "FINALIZADA",
-      "pagoId": "PAG-1795238607180"
-    },
-    {
-      "id": "EST-1795238984526",
-      "placa": "PLACA",
-      "tipoVehiculo": "AUTOMOVIL",
-      "cajonId": "A-01",
-      "codigoCajon": "A-01",
-      "pisoId": "PISO-1",
-      "fechaEntrada": "2026-11-21T05:29:44.526Z",
-      "fechaSalida": "2026-11-21T05:32:07.100Z",
-      "estado": "FINALIZADA",
-      "pagoId": "PAG-1795239127101"
-    },
-    {
-      "id": "EST-1795239007255",
-      "placa": "PLACA2",
-      "tipoVehiculo": "AUTOMOVIL",
-      "cajonId": "A-02",
-      "codigoCajon": "A-02",
-      "pisoId": "PISO-1",
-      "fechaEntrada": "2026-11-21T05:30:07.255Z",
-      "fechaSalida": "2026-11-24T19:03:19.639Z",
-      "estado": "FINALIZADA",
-      "pagoId": "PAG-1795546999639"
-    },
-    {
-      "id": "EST-1795239022260",
-      "placa": "PLACA3",
-      "tipoVehiculo": "MOTOCICLETA",
-      "cajonId": "M-01",
-      "codigoCajon": "M-01",
-      "pisoId": "PISO-1",
-      "fechaEntrada": "2026-11-21T05:30:22.260Z",
-      "fechaSalida": "2026-11-24T19:07:08.648Z",
-      "estado": "FINALIZADA",
-      "pagoId": "PAG-1795547228648"
-    },
-    {
-      "id": "EST-1795239137578",
-      "placa": "PLACA",
-      "tipoVehiculo": "AUTOMOVIL",
-      "cajonId": "A-01",
-      "codigoCajon": "A-01",
-      "pisoId": "PISO-1",
-      "fechaEntrada": "2026-11-21T05:32:17.578Z",
-      "fechaSalida": "2026-11-24T19:02:15.935Z",
-      "estado": "FINALIZADA",
-      "pagoId": "PAG-1795546935935"
-    },
-    {
-      "id": "EST-1795239509514",
-      "placa": "HUHU",
-      "tipoVehiculo": "SUV",
-      "cajonId": "A-04",
-      "codigoCajon": "A-04",
-      "pisoId": "PISO-1",
-      "fechaEntrada": "2026-11-21T05:38:29.514Z",
-      "fechaSalida": "2026-11-21T05:40:40.560Z",
-      "estado": "FINALIZADA",
-      "pagoId": "PAG-1795239640560"
+      "pagoId": "PAG-1796179692503"
     }
   ],
   "pagos": [
     {
-      "id": "PAG-1795230943638",
-      "estanciaId": "EST-1795230943598",
+      "id": "PAG-1796179692382",
+      "estanciaId": "EST-1796179692289",
       "placa": "ABC123",
       "tipoVehiculo": "AUTOMOVIL",
       "cajonId": "A-01",
       "codigoCajon": "A-01",
-      "fechaEntrada": "2026-11-21T01:15:43.558Z",
-      "fechaSalida": "2026-11-21T03:15:43.637Z",
+      "fechaEntrada": "2026-12-02T00:48:12.255Z",
+      "fechaSalida": "2026-12-02T02:48:12.382Z",
       "tiempoTotalMinutos": 121,
       "desgloseTiempo": {
         "horasDiurnas": 1,
@@ -215,7 +91,8 @@
         "subtotal": 53.45,
         "iva": 8.55,
         "moneda": "MXN",
-        "descuento": null
+        "descuento": null,
+        "suscripcion": null
       },
       "detallesPago": {
         "metodoPago": "EFECTIVO",
@@ -224,20 +101,20 @@
       "facturacion": {
         "requiereFacturaIndividual": false,
         "estadoFacturacion": "PENDIENTE_GLOBAL",
-        "tokenAutofacturacion": "AF-350D5CE2-202611",
+        "tokenAutofacturacion": "AF-7D9DB2B2-202612",
         "datosFiscales": null
       },
-      "creadoEn": "2026-11-21T03:15:43.637Z"
+      "creadoEn": "2026-12-02T02:48:12.382Z"
     },
     {
-      "id": "PAG-1795230943651",
-      "estanciaId": "EST-1795230943610",
+      "id": "PAG-1796179692393",
+      "estanciaId": "EST-1796179692299",
       "placa": "XYZ789",
       "tipoVehiculo": "MOTOCICLETA",
       "cajonId": "M-01",
       "codigoCajon": "M-01",
-      "fechaEntrada": "2026-11-21T02:15:43.603Z",
-      "fechaSalida": "2026-11-21T03:15:43.651Z",
+      "fechaEntrada": "2026-12-02T01:48:12.295Z",
+      "fechaSalida": "2026-12-02T02:48:12.392Z",
       "tiempoTotalMinutos": 61,
       "desgloseTiempo": {
         "horasDiurnas": 1,
@@ -249,7 +126,8 @@
         "subtotal": 15.52,
         "iva": 2.48,
         "moneda": "MXN",
-        "descuento": null
+        "descuento": null,
+        "suscripcion": null
       },
       "detallesPago": {
         "metodoPago": "TARJETA",
@@ -258,7 +136,7 @@
       "facturacion": {
         "requiereFacturaIndividual": true,
         "estadoFacturacion": "FACTURADO_INDIVIDUAL",
-        "tokenAutofacturacion": "AF-66A18C32-202611",
+        "tokenAutofacturacion": "AF-64E3B69B-202612",
         "datosFiscales": {
           "rfc": "XAXX010101000",
           "razonSocial": "Público en General",
@@ -266,17 +144,17 @@
           "usoCFDI": "G03"
         }
       },
-      "creadoEn": "2026-11-21T03:15:43.651Z"
+      "creadoEn": "2026-12-02T02:48:12.392Z"
     },
     {
-      "id": "PAG-1795230943717",
-      "estanciaId": "EST-1795230943713",
+      "id": "PAG-1796179692503",
+      "estanciaId": "EST-1796179692480",
       "placa": "BAJA111",
       "tipoVehiculo": "AUTOMOVIL",
       "cajonId": "A-02",
       "codigoCajon": "A-02",
-      "fechaEntrada": "2026-11-21T03:15:43.713Z",
-      "fechaSalida": "2026-11-21T03:15:43.717Z",
+      "fechaEntrada": "2026-12-02T02:48:12.480Z",
+      "fechaSalida": "2026-12-02T02:48:12.503Z",
       "tiempoTotalMinutos": 1,
       "desgloseTiempo": {
         "horasDiurnas": 0,
@@ -288,7 +166,8 @@
         "subtotal": 0,
         "iva": 0,
         "moneda": "MXN",
-        "descuento": null
+        "descuento": null,
+        "suscripcion": null
       },
       "detallesPago": {
         "metodoPago": "EFECTIVO",
@@ -297,316 +176,10 @@
       "facturacion": {
         "requiereFacturaIndividual": false,
         "estadoFacturacion": "PENDIENTE_GLOBAL",
-        "tokenAutofacturacion": "AF-BF355F26-202611",
+        "tokenAutofacturacion": "AF-8AE0F89A-202612",
         "datosFiscales": null
       },
-      "creadoEn": "2026-11-21T03:15:43.717Z"
-    },
-    {
-      "id": "PAG-1795235089863",
-      "estanciaId": "EST-1795234988186",
-      "placa": "PLACA",
-      "tipoVehiculo": "SUV",
-      "cajonId": "A-02",
-      "codigoCajon": "A-02",
-      "fechaEntrada": "2026-11-21T04:23:08.186Z",
-      "fechaSalida": "2026-11-21T04:24:49.863Z",
-      "tiempoTotalMinutos": 2,
-      "desgloseTiempo": {
-        "horasDiurnas": 0,
-        "fraccionesDiurnas": 0,
-        "horasNocturnas": 1
-      },
-      "cobro": {
-        "montoTotal": 50,
-        "subtotal": 43.1,
-        "iva": 6.9,
-        "moneda": "MXN",
-        "descuento": null
-      },
-      "detallesPago": {
-        "metodoPago": "TARJETA",
-        "cajeroId": null
-      },
-      "facturacion": {
-        "requiereFacturaIndividual": true,
-        "estadoFacturacion": "PENDIENTE_GLOBAL",
-        "tokenAutofacturacion": "AF-3724B41E-202611",
-        "datosFiscales": null
-      },
-      "creadoEn": "2026-11-21T04:24:49.863Z"
-    },
-    {
-      "id": "PAG-1795238230201",
-      "estanciaId": "EST-1795234678497",
-      "placa": "MARELI",
-      "tipoVehiculo": "SUV",
-      "cajonId": "A-01",
-      "codigoCajon": "A-01",
-      "fechaEntrada": "2026-11-21T04:17:58.497Z",
-      "fechaSalida": "2026-11-21T05:17:10.201Z",
-      "tiempoTotalMinutos": 60,
-      "desgloseTiempo": {
-        "horasDiurnas": 0,
-        "fraccionesDiurnas": 0,
-        "horasNocturnas": 1
-      },
-      "cobro": {
-        "montoTotal": 50,
-        "subtotal": 43.1,
-        "iva": 6.9,
-        "moneda": "MXN",
-        "descuento": null
-      },
-      "detallesPago": {
-        "metodoPago": "EFECTIVO",
-        "cajeroId": null
-      },
-      "facturacion": {
-        "requiereFacturaIndividual": true,
-        "estadoFacturacion": "PENDIENTE_GLOBAL",
-        "tokenAutofacturacion": "AF-AF565FEA-202611",
-        "datosFiscales": null
-      },
-      "creadoEn": "2026-11-21T05:17:10.201Z"
-    },
-    {
-      "id": "PAG-1795238470551",
-      "estanciaId": "EST-1795238427878",
-      "placa": "12345",
-      "tipoVehiculo": "SUV",
-      "cajonId": "A-01",
-      "codigoCajon": "A-01",
-      "fechaEntrada": "2026-11-21T05:20:27.879Z",
-      "fechaSalida": "2026-11-21T05:21:10.550Z",
-      "tiempoTotalMinutos": 1,
-      "desgloseTiempo": {
-        "horasDiurnas": 0,
-        "fraccionesDiurnas": 0,
-        "horasNocturnas": 1
-      },
-      "cobro": {
-        "montoTotal": 50,
-        "subtotal": 43.1,
-        "iva": 6.9,
-        "moneda": "MXN",
-        "descuento": null
-      },
-      "detallesPago": {
-        "metodoPago": "TARJETA",
-        "cajeroId": null
-      },
-      "facturacion": {
-        "requiereFacturaIndividual": true,
-        "estadoFacturacion": "PENDIENTE_GLOBAL",
-        "tokenAutofacturacion": "AF-20C516DD-202611",
-        "datosFiscales": null
-      },
-      "creadoEn": "2026-11-21T05:21:10.550Z"
-    },
-    {
-      "id": "PAG-1795238607180",
-      "estanciaId": "EST-1795238565817",
-      "placa": "MARELI",
-      "tipoVehiculo": "SUV",
-      "cajonId": "A-01",
-      "codigoCajon": "A-01",
-      "fechaEntrada": "2026-11-21T05:22:45.817Z",
-      "fechaSalida": "2026-11-21T05:23:27.180Z",
-      "tiempoTotalMinutos": 1,
-      "desgloseTiempo": {
-        "horasDiurnas": 0,
-        "fraccionesDiurnas": 0,
-        "horasNocturnas": 1
-      },
-      "cobro": {
-        "montoTotal": 50,
-        "subtotal": 43.1,
-        "iva": 6.9,
-        "moneda": "MXN",
-        "descuento": null
-      },
-      "detallesPago": {
-        "metodoPago": "TARJETA",
-        "cajeroId": null
-      },
-      "facturacion": {
-        "requiereFacturaIndividual": true,
-        "estadoFacturacion": "PENDIENTE_GLOBAL",
-        "tokenAutofacturacion": "AF-4B635609-202611",
-        "datosFiscales": null
-      },
-      "creadoEn": "2026-11-21T05:23:27.180Z"
-    },
-    {
-      "id": "PAG-1795239127101",
-      "estanciaId": "EST-1795238984526",
-      "placa": "PLACA",
-      "tipoVehiculo": "AUTOMOVIL",
-      "cajonId": "A-01",
-      "codigoCajon": "A-01",
-      "fechaEntrada": "2026-11-21T05:29:44.526Z",
-      "fechaSalida": "2026-11-21T05:32:07.100Z",
-      "tiempoTotalMinutos": 3,
-      "desgloseTiempo": {
-        "horasDiurnas": 0,
-        "fraccionesDiurnas": 0,
-        "horasNocturnas": 1
-      },
-      "cobro": {
-        "montoTotal": 50,
-        "subtotal": 43.1,
-        "iva": 6.9,
-        "moneda": "MXN",
-        "descuento": null
-      },
-      "detallesPago": {
-        "metodoPago": "EFECTIVO",
-        "cajeroId": null
-      },
-      "facturacion": {
-        "requiereFacturaIndividual": false,
-        "estadoFacturacion": "PENDIENTE_GLOBAL",
-        "tokenAutofacturacion": "AF-C951BCDC-202611",
-        "datosFiscales": null
-      },
-      "creadoEn": "2026-11-21T05:32:07.100Z"
-    },
-    {
-      "id": "PAG-1795239640560",
-      "estanciaId": "EST-1795239509514",
-      "placa": "HUHU",
-      "tipoVehiculo": "SUV",
-      "cajonId": "A-04",
-      "codigoCajon": "A-04",
-      "fechaEntrada": "2026-11-21T05:38:29.514Z",
-      "fechaSalida": "2026-11-21T05:40:40.560Z",
-      "tiempoTotalMinutos": 3,
-      "desgloseTiempo": {
-        "horasDiurnas": 0,
-        "fraccionesDiurnas": 0,
-        "horasNocturnas": 1
-      },
-      "cobro": {
-        "montoTotal": 50,
-        "subtotal": 43.1,
-        "iva": 6.9,
-        "moneda": "MXN",
-        "descuento": null
-      },
-      "detallesPago": {
-        "metodoPago": "EFECTIVO",
-        "cajeroId": null
-      },
-      "facturacion": {
-        "requiereFacturaIndividual": false,
-        "estadoFacturacion": "PENDIENTE_GLOBAL",
-        "tokenAutofacturacion": "AF-13181DB3-202611",
-        "datosFiscales": null
-      },
-      "creadoEn": "2026-11-21T05:40:40.560Z"
-    },
-    {
-      "id": "PAG-1795546935935",
-      "estanciaId": "EST-1795239137578",
-      "placa": "PLACA",
-      "tipoVehiculo": "AUTOMOVIL",
-      "cajonId": "A-01",
-      "codigoCajon": "A-01",
-      "fechaEntrada": "2026-11-21T05:32:17.578Z",
-      "fechaSalida": "2026-11-24T19:02:15.935Z",
-      "tiempoTotalMinutos": 5130,
-      "desgloseTiempo": {
-        "horasDiurnas": 1,
-        "fraccionesDiurnas": 217,
-        "horasNocturnas": 31
-      },
-      "cobro": {
-        "montoTotal": 2270,
-        "subtotal": 1956.9,
-        "iva": 313.1,
-        "moneda": "MXN",
-        "descuento": null
-      },
-      "detallesPago": {
-        "metodoPago": "EFECTIVO",
-        "cajeroId": null
-      },
-      "facturacion": {
-        "requiereFacturaIndividual": false,
-        "estadoFacturacion": "PENDIENTE_GLOBAL",
-        "tokenAutofacturacion": "AF-7C5FE1B9-202611",
-        "datosFiscales": null
-      },
-      "creadoEn": "2026-11-24T19:02:15.935Z"
-    },
-    {
-      "id": "PAG-1795546999639",
-      "estanciaId": "EST-1795239007255",
-      "placa": "PLACA2",
-      "tipoVehiculo": "AUTOMOVIL",
-      "cajonId": "A-02",
-      "codigoCajon": "A-02",
-      "fechaEntrada": "2026-11-21T05:30:07.255Z",
-      "fechaSalida": "2026-11-24T19:03:19.639Z",
-      "tiempoTotalMinutos": 5134,
-      "desgloseTiempo": {
-        "horasDiurnas": 1,
-        "fraccionesDiurnas": 217,
-        "horasNocturnas": 31
-      },
-      "cobro": {
-        "montoTotal": 2270,
-        "subtotal": 1956.9,
-        "iva": 313.1,
-        "moneda": "MXN",
-        "descuento": null
-      },
-      "detallesPago": {
-        "metodoPago": "EFECTIVO",
-        "cajeroId": null
-      },
-      "facturacion": {
-        "requiereFacturaIndividual": false,
-        "estadoFacturacion": "PENDIENTE_GLOBAL",
-        "tokenAutofacturacion": "AF-DDBCB6F9-202611",
-        "datosFiscales": null
-      },
-      "creadoEn": "2026-11-24T19:03:19.639Z"
-    },
-    {
-      "id": "PAG-1795547228648",
-      "estanciaId": "EST-1795239022260",
-      "placa": "PLACA3",
-      "tipoVehiculo": "MOTOCICLETA",
-      "cajonId": "M-01",
-      "codigoCajon": "M-01",
-      "fechaEntrada": "2026-11-21T05:30:22.260Z",
-      "fechaSalida": "2026-11-24T19:07:08.648Z",
-      "tiempoTotalMinutos": 5137,
-      "desgloseTiempo": {
-        "horasDiurnas": 1,
-        "fraccionesDiurnas": 217,
-        "horasNocturnas": 31
-      },
-      "cobro": {
-        "montoTotal": 2250,
-        "subtotal": 1939.66,
-        "iva": 310.34,
-        "moneda": "MXN",
-        "descuento": null
-      },
-      "detallesPago": {
-        "metodoPago": "EFECTIVO",
-        "cajeroId": null
-      },
-      "facturacion": {
-        "requiereFacturaIndividual": false,
-        "estadoFacturacion": "PENDIENTE_GLOBAL",
-        "tokenAutofacturacion": "AF-D1139A3E-202611",
-        "datosFiscales": null
-      },
-      "creadoEn": "2026-11-24T19:07:08.648Z"
+      "creadoEn": "2026-12-02T02:48:12.503Z"
     }
   ],
   "usuarios": [
@@ -629,22 +202,13 @@
       "creadoEn": "2026-11-02T15:12:00.000Z"
     },
     {
-      "id": "USR-1795230943728",
+      "id": "USR-1796179692564",
       "nombre": "Marta Solís",
       "usuario": "marta",
       "contrasena": "marta1234",
       "rol": "CAJERO",
       "activo": false,
-      "creadoEn": "2026-11-21T03:15:43.728Z"
-    },
-    {
-      "id": "USR-1795546791372",
-      "nombre": "Claudia Sheinbaum",
-      "usuario": "clau",
-      "contrasena": "1234567",
-      "rol": "CAJERO",
-      "activo": true,
-      "creadoEn": "2026-11-24T18:59:51.372Z"
+      "creadoEn": "2026-12-02T02:48:12.564Z"
     }
   ],
   "descuentos": [
@@ -667,15 +231,16 @@
       "nombre": "Promoción motocicleta",
       "porcentaje": 20,
       "activo": true,
-      "creadoEn": "2026-11-08T19:30:00.000Z"
+      "creadoEn": "2026-11-08T19:30:00.000Z",
+      "tipoVehiculoAplicable": "MOTOCICLETA"
     }
   ],
   "configuracionTarifas": {
-    "tarifaBaseHora": 50,
-    "cuotaFraccion15": 10,
+    "tarifaBaseHora": 32,
+    "cuotaFraccion15": 9,
     "tarifaNocturnaFija": 50,
     "inicioDiurno": "06:00",
     "finDiurno": "22:00",
-    "actualizadoEn": "2026-11-21T05:31:48.509Z"
+    "actualizadoEn": "2026-12-02T02:48:12.442Z"
   }
 }

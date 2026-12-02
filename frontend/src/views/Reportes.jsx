@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { RefreshCw } from 'lucide-react';
+import { Download, FileText, RefreshCw } from 'lucide-react';
 import PanelMetricas from '../components/ui/PanelMetricas.jsx';
 import TablaDatos from '../components/ui/TablaDatos.jsx';
 import { TextField } from '../components/ui/Campos.jsx';
@@ -7,16 +7,9 @@ import Button from '../components/ui/Button.jsx';
 import Aviso from '../components/ui/Aviso.jsx';
 import { useRecurso } from '../hooks/useRecurso.js';
 import { getReporteDia } from '../services/api.js';
+import { exportarCSV, exportarPDF } from '../lib/exportar.js';
 import {
-  conteo,
-  diaDesdeISO,
-  fechaCorta,
-  fechaISODia,
-  fechaLarga,
-  horaCorta,
-  moneda,
-  numero,
-  porcentaje,
+  conteo, diaDesdeISO, fechaCorta, fechaISODia, fechaLarga, horaCorta, moneda, numero, porcentaje,
 } from '../lib/formato.js';
 import { ETIQUETA_METODO } from '../lib/dominio.js';
 
@@ -175,12 +168,28 @@ export default function Reportes() {
             disabled={cargando}
             aria-label={cargando ? 'Actualizando reporte' : 'Actualizar reporte'}
           >
-            <RefreshCw
-              size={16}
-              aria-hidden="true"
-              className={cargando ? 'animate-spin' : undefined}
-            />
+            <RefreshCw size={16} aria-hidden="true" className={cargando ? 'animate-spin' : undefined} />
             <span className="hidden sm:inline">Actualizar</span>
+          </Button>
+          <Button
+            tamano={52}
+            disabled={!datos || estancias.length === 0}
+            onClick={() => exportarCSV(estancias, dia)}
+            aria-label="Exportar reporte a CSV"
+            title="Exportar CSV"
+          >
+            <Download size={16} aria-hidden="true" />
+            <span className="hidden sm:inline">CSV</span>
+          </Button>
+          <Button
+            tamano={52}
+            disabled={!datos}
+            onClick={() => exportarPDF(datos)}
+            aria-label="Exportar reporte a PDF"
+            title="Exportar PDF"
+          >
+            <FileText size={16} aria-hidden="true" />
+            <span className="hidden sm:inline">PDF</span>
           </Button>
         </div>
       </div>

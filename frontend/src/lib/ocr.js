@@ -1,37 +1,47 @@
 /**
+ * ocr.js
  * Lectura de placa a partir de una imagen.
  *
- * Punto de integración: cuando exista el servicio de OCR en el backend,
- * sustituir el cuerpo por:
- *
- *   const datos = new FormData();
- *   datos.append('imagen', archivo);
- *   const respuesta = await fetch(`${API_BASE}/estancias/ocr`, { method: 'POST', body: datos });
- *   const { placa } = await respuesta.json();
- *   return { placa, confianza: 0.99 };
- *
- * Mientras tanto la lectura se simula en el cliente para que el flujo completo
- * (cargar imagen → placa → registrar entrada) sea demostrable.
+ * Estrategia en dos capas:
+ *   1. Intenta el endpoint real `POST /api/estancias/ocr` (Tesseract.js en el backend).
+ *   2. Si falla (backend no disponible, error de red), cae al simulador local
+ *      para que el flujo sea demostrable sin servidor OCR activo.
  */
-const PLACAS_DEMO = ['ABC123', 'DEF456', 'GHI321', 'JKL654', 'MNO987'];
-const PATRON_PLACA = /([A-Z0-9]{3,10})/i;
-const RETARDO_SIMULADO_MS = 700;
 
-export async function leerPlacaDesdeImagen(archivo) {
-  await new Promise((resolver) => setTimeout(resolver, RETARDO_SIMULADO_MS));
+import { escanearPlacaOCR } from '../services/api.js';
 
-  const nombres = [archivo?.name ?? ''];
-  for (const nombre of nombres) {
-    const coincidencia = nombre.match(PATRON_PLACA)?.[1];
-    if (coincidencia) {
-      return { placa: coincidencia.toUpperCase(), confianza: 0.94 };
-    }
-  }
+// Simulador de respaldo — mismo comportamiento que antes
+const PLACAS_DEMO     = ['ABC123', 'DEF456', 'GHI321', 'JKL654', 'MNO987'];
+const PATRON_PLACA    = /([A-Z0-9]{3,10})/i;
+const RETARDO_SIM_MS  = 700;
+
+async function simularOCR(archivo) {
+  await new Promise((r) => setTimeout(r, RETARDO_SIM_MS));
+
+  const coincidencia = archivo?.name?.match(PATRON_PLACA)?.[1];
+  if (coincidencia) return { placa: coincidencia.toUpperCase(), confianza: 0.94, simulado: true };
 
   const semilla = [...(archivo?.name ?? 'placa')].reduce(
-    (total, caracter) => total + caracter.charCodeAt(0),
-    0,
+    (total, c) => total + c.charCodeAt(0), 0,
   );
+  return { placa: PLACAS_DEMO[semilla % PLACAS_DEMO.length], confianza: 0.88, simulado: true };
+}
 
-  return { placa: PLACAS_DEMO[semilla % PLACAS_DEMO.length], confianza: 0.88 };
+/**
+ * Envía la imagen al backend OCR real.
+ * Si el backend no está disponible cae al simulador local y devuelve
+ * el resultado con `simulado: true` para que la UI pueda advertirlo.
+ *
+ * @param {File} archivo
+ * @returns {Promise<{ placa: string, confianza: number, simulado?: boolean }>}
+ */
+export async function leerPlacaDesdeImagen(archivo) {
+  try {
+    const resultado = await escanearPlacaOCR(archivo);
+    return { placa: resultado.placa, confianza: resultado.confianza, simulado: false };
+  } catch (errRed) {
+    // Backend no disponible o imagen sin placa legible → simulador de respaldo
+    console.warn('[OCR] Backend no disponible, usando simulador:', errRed?.message);
+    return simularOCR(archivo);
+  }
 }

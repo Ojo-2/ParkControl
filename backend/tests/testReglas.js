@@ -195,6 +195,69 @@ await prueba('P10 – Estancia nocturna pura → tarifa nocturna fija ($50.00)',
 });
 
 // ---------------------------------------------------------------------------
+// RN-12: Tarifa para motos (MOTOCICLETA paga menos; NO es promoción;
+//        nunca se aplica a un automóvil registrado como AUTOMOVIL)
+// ---------------------------------------------------------------------------
+
+const CONFIG_TARIFA_MOTO = { ...CONFIG_TARIFAS, tarifaMoto: 10 };
+
+// --- P11: Motocicleta 60 min con tarifaMoto explícita → $10.00 -------------
+await prueba('P11 – RN-12: MOTOCICLETA 60 min con tarifaMoto=10 → $10.00', () => {
+  const entrada = fechaBase('10:00');
+  const salida  = fechaBase('11:00');
+
+  const resultado = calcularTarifa(
+    { fechaEntrada: entrada, fechaSalida: salida, tipoVehiculo: 'MOTOCICLETA' },
+    CONFIG_TARIFA_MOTO
+  );
+
+  assertEqual(resultado.montoTotal, 10, `montoTotal esperado $10 pero fue $${resultado.montoTotal}`);
+  assertEqual(resultado.montoSinDescuento, 10);
+  assertEqual(resultado.descuentoMonto, 0, 'tarifa para motos no es promoción/descuento');
+  assertEqual(resultado.factorVehiculo, 0.6);
+});
+
+// --- P12: tarifaMoto NO se aplica a un automóvil registrado -----------------
+await prueba('P12 – RN-12: tarifaMoto NO se aplica a AUTOMOVIL (paga tarifaBaseHora)', () => {
+  const entrada = fechaBase('10:00');
+  const salida  = fechaBase('11:00');
+
+  const resultado = calcularTarifa(
+    { fechaEntrada: entrada, fechaSalida: salida, tipoVehiculo: 'AUTOMOVIL' },
+    CONFIG_TARIFA_MOTO
+  );
+
+  assertEqual(resultado.montoTotal, 30, `AUTOMOVIL debe pagar $30, pagó $${resultado.montoTotal}`);
+  assertEqual(resultado.factorVehiculo, 1.0);
+});
+
+// --- P13: tarifaMoto NO se aplica a SUV ------------------------------------
+await prueba('P13 – RN-12: tarifaMoto NO se aplica a SUV (factor 1.3x)', () => {
+  const entrada = fechaBase('10:00');
+  const salida  = fechaBase('11:00');
+
+  const resultado = calcularTarifa(
+    { fechaEntrada: entrada, fechaSalida: salida, tipoVehiculo: 'SUV' },
+    CONFIG_TARIFA_MOTO
+  );
+
+  assertEqual(resultado.montoTotal, 39, `SUV debe pagar $39, pagó $${resultado.montoTotal}`);
+});
+
+// --- P14: sin tarifaMoto configurada → factor 0.6 sobre tarifaBaseHora -----
+await prueba('P14 – RN-12: sin tarifaMoto, MOTOCICLETA paga 0.6x tarifaBaseHora', () => {
+  const entrada = fechaBase('10:00');
+  const salida  = fechaBase('11:00');
+
+  const resultado = calcularTarifa(
+    { fechaEntrada: entrada, fechaSalida: salida, tipoVehiculo: 'MOTOCICLETA' },
+    { ...CONFIG_TARIFAS, tarifaMoto: null }
+  );
+
+  assertEqual(resultado.montoTotal, 18, `MOTOCICLETA debe pagar $18, pagó $${resultado.montoTotal}`);
+});
+
+// ---------------------------------------------------------------------------
 // Resumen final
 // ---------------------------------------------------------------------------
 
