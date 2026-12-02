@@ -5,6 +5,7 @@ import Aviso from '../ui/Aviso.jsx';
 import TarjetaTotp from '../ui/TarjetaTotp.jsx';
 import { crearUsuario } from '../../services/api.js';
 import { ETIQUETA_ROL, ROL } from '../../lib/dominio.js';
+import { construirOtpauthUri } from '../../lib/totp.js';
 import { imprimirCredenciales } from '../../lib/imprimirCredenciales.js';
 
 function normalizarIdentificador(valor) {
@@ -42,7 +43,11 @@ export default function FormularioUsuario({ onCreado, onCancelar }) {
     try {
       const nuevo = await crearUsuario({ nombre: nombre.trim(), usuario, contrasena, rol });
       // El backend devuelve el material TOTP una única vez.
-      setAlta({ nuevo, secretoTotp: nuevo.secretoTotp, otpauthUri: nuevo.otpauthUri });
+      setAlta({
+        nuevo,
+        secretoTotp: nuevo.secretoTotp,
+        otpauthUri: nuevo.otpauthUri ?? construirOtpauthUri(nuevo.usuario, nuevo.secretoTotp),
+      });
     } catch (error) {
       if (error.message.includes('usuario')) {
         setErrores({ usuario: error.message });

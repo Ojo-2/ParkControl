@@ -7,6 +7,7 @@ import Modal from '../components/ui/Modal.jsx';
 import TarjetaTotp from '../components/ui/TarjetaTotp.jsx';
 import { useSesion } from '../hooks/useSesion.js';
 import { getEstadoInicial, registrarAdminInicial, recuperarContrasenaTotp } from '../services/api.js';
+import { construirOtpauthUri } from '../lib/totp.js';
 import { imprimirCredenciales } from '../lib/imprimirCredenciales.js';
 
 // ---------------------------------------------------------------------------
@@ -390,7 +391,7 @@ function FormularioRegistroInicial({ onCompletado }) {
       setTotp({
         usuario: nuevo.usuario,
         secretoTotp: nuevo.secretoTotp,
-        otpauthUri: nuevo.otpauthUri,
+        otpauthUri: nuevo.otpauthUri ?? construirOtpauthUri(nuevo.usuario, nuevo.secretoTotp),
       });
     } catch (error) {
       // Si el backend ya tiene un admin, el 403 se muestra como error general

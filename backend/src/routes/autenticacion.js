@@ -16,6 +16,20 @@ import {
   registrarAdminInicial,
   recuperarContrasenaTotp,
 } from '../data/almacenamiento.js';
+import { construirUriTotp } from '../core/totp.js';
+
+/** Garantiza que la respuesta de creación siempre lleve `otpauthUri`:
+ *  si el almacén no la construyó, la arma aquí desde el secreto. */
+function conUriTotp(nuevo) {
+  if (!nuevo) return nuevo;
+  return {
+    ...nuevo,
+    secretoTotp: nuevo.secretoTotp ?? undefined,
+    otpauthUri:
+      nuevo.otpauthUri
+      ?? (nuevo.secretoTotp ? construirUriTotp(nuevo.usuario, nuevo.secretoTotp) : undefined),
+  };
+}
 
 const router = Router();
 
@@ -51,7 +65,7 @@ router.post('/registro-inicial', async (req, res) => {
 
   try {
     const nuevo = await registrarAdminInicial({ nombre, usuario, contrasena });
-    return res.status(201).json({ ok: true, data: nuevo });
+    return res.status(201).json({ ok: true, data: conUriTotp(nuevo) });
   } catch (err) {
     return res.status(err.codigoHttp ?? 500).json({ ok: false, mensaje: err.message });
   }
