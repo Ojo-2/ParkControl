@@ -24,6 +24,7 @@ import {
   limitesDelDia,
   minutosSolapados,
   resumirIngresos,
+  resumirSuscripciones,
 }                                       from '../core/metricas.js';
 
 // ---------------------------------------------------------------------------
@@ -419,6 +420,15 @@ export async function crearCajon({ pisoId, codigo, categoria }) {
     throw err;
   }
 
+  // RN-INF: máximo 50 cajones por piso
+  const cajonesDePiso = datos.cajones.filter((c) => c.pisoId === pisoId);
+  if (cajonesDePiso.length >= 50) {
+    throw errorHttp(
+      `El piso '${piso.nombre}' ya tiene 50 cajones, que es el máximo permitido por nivel.`,
+      422,
+    );
+  }
+
   // Verificar que el código sea único
   const duplicado = datos.cajones.find((c) => c.codigo === codigo);
   if (duplicado) {
@@ -805,6 +815,9 @@ function tarifasPublicas(datos) {
     tarifaMoto: config.tarifaMoto ?? null,
     inicioDiurno: config.inicioDiurno,
     finDiurno: config.finDiurno,
+    precioSuscripcionMensual:    config.precioSuscripcionMensual    ?? null,
+    precioSuscripcionTrimestral: config.precioSuscripcionTrimestral ?? null,
+    precioSuscripcionAnual:      config.precioSuscripcionAnual      ?? null,
     actualizadoEn: config.actualizadoEn ?? null,
     descuentos: ordenarDescuentos(datos.descuentos),
   };
@@ -902,6 +915,15 @@ export async function actualizarTarifas(cambios = {}) {
       'tarifaMoto',
       { permitirCero: true },
     );
+  }
+
+  // Precios configurables de planes de suscripción
+  for (const campo of ['precioSuscripcionMensual', 'precioSuscripcionTrimestral', 'precioSuscripcionAnual']) {
+    if (cambios[campo] !== undefined && cambios[campo] !== null) {
+      siguiente[campo] = numeroTarifa(cambios[campo], campo, { permitirCero: true });
+    } else if (actual[campo] !== undefined) {
+      siguiente[campo] = actual[campo];
+    }
   }
 
   if (siguiente.inicioDiurno === siguiente.finDiurno) {
@@ -1031,7 +1053,27 @@ export async function obtenerReporteDia(fecha) {
   const ahora = new Date();
   const finEfectivo = new Date(Math.min(ahora.getTime(), hasta.getTime()));
 
-  const ingresos = resumirIngresos(datos.pagos, desde, hasta);
+  const ingresosEstancias = resumirIngresos(datos.pagos, desde, hasta);
+  const resumenSubs       = resumirSuscripciones(datos.suscripciones, desde, hasta);
+
+  // Los cobros de suscripciones se integran a los ingresos del día:
+  // el total y el desglose por método suman ambos orígenes, y el bloque
+  // `suscripciones` conserva el detalle propio (ventas y montos).
+  const centavos = (n) => Math.round(n * 100) / 100;
+  const ingresos = {
+    ...ingresosEstancias,
+    total: centavos(ingresosEstancias.total + resumenSubs.total),
+    porMetodo: Object.fromEntries(
+      Object.entries(ingresosEstancias.porMetodo).map(([metodo, datos]) => [
+        metodo,
+        {
+          ...datos,
+          total: centavos(datos.total + (resumenSubs.porMetodo[metodo]?.total ?? 0)),
+        },
+      ]),
+    ),
+    suscripciones: resumenSubs,
+  };
   const ocupacion = calcularOcupacion(
     datos.estancias,
     datos.cajones.length,
@@ -1044,13 +1086,73 @@ export async function obtenerReporteDia(fecha) {
     (e) => minutosSolapados(e.fechaEntrada, e.fechaSalida, desde, finEfectivo) > 0,
   );
 
+  // Cobros de suscripciones registrados en el día (para la tabla del reporte)
+  const suscripcionesDelDia = (datos.suscripciones ?? [])
+    .filter((s) => {
+      const fecha = new Date(s.creadoEn ?? s.fechaInicio);
+      if (Number.isNaN(fecha.getTime()) || s.montoPagado == null) return false;
+      return fecha >= desde && fecha <= hasta;
+    })
+    .map(suscripcionPublica);
+
   return {
     fecha: formatearDia(desde),
     generadoEn: ahora.toISOString(),
     ingresos,
     ocupacion,
     estancias: construirHistorial(estanciasDelDia, datos.pagos),
+    suscripciones: suscripcionesDelDia,
   };
+}
+
+// ===========================================================================
+// Infraestructura dinámica — Pisos (RF-11 / RN-10)
+// ===========================================================================
+
+/**
+ * Lista todos los pisos con su estado.
+ * @returns {Promise<Array>}
+ */
+export async function obtenerPisos() {
+  const { pisos } = await leerDatos();
+  return pisos ?? [];
+}
+
+/**
+ * Crea un nuevo nivel/piso en la infraestructura.
+ * Límite: máximo 10 pisos en total.
+ *
+ * @param {{ nombre: string }} payload
+ * @returns {Promise<object>} Piso creado.
+ */
+export async function crearPiso({ nombre }) {
+  const datos = await leerDatos();
+  const pisos = datos.pisos ?? [];
+
+  // RN-INF: máximo 10 pisos
+  if (pisos.length >= 10) {
+    throw errorHttp('Se ha alcanzado el límite de 10 pisos. No se pueden crear más niveles.', 422);
+  }
+
+  const nombreLimpio = String(nombre ?? '').trim();
+  if (nombreLimpio.length < 2) {
+    throw errorHttp('El nombre del piso debe tener al menos 2 caracteres.', 422);
+  }
+
+  const duplicado = pisos.find(
+    (p) => p.nombre.toLowerCase() === nombreLimpio.toLowerCase(),
+  );
+  if (duplicado) {
+    throw errorHttp(`Ya existe un piso con el nombre '${nombreLimpio}'.`, 409);
+  }
+
+  const id = `PISO-${Date.now()}`;
+  const nuevoPiso = { id, nombre: nombreLimpio, estado: 'ACTIVO' };
+
+  datos.pisos = [...pisos, nuevoPiso];
+  await guardarDatos(datos);
+
+  return nuevoPiso;
 }
 
 // ===========================================================================
@@ -1154,11 +1256,14 @@ export async function crearSuscripcion({
     throw errorHttp(`tipoVehiculo inválido. Opciones: ${tiposValidos.join(', ')}`, 422);
   }
 
-  // Validar que la fecha de inicio no sea pasada
+  // Validar que la fecha de inicio no sea pasada.
+  // Comparamos solo la parte YYYY-MM-DD para ser independientes de zona horaria:
+  // si el cliente envía "2026-12-01T12:00:00", toISOString().slice(0,10) = "2026-12-01"
   const hoy = new Date();
-  hoy.setHours(0, 0, 0, 0);
+  const hoyStr = `${hoy.getFullYear()}-${String(hoy.getMonth() + 1).padStart(2, '0')}-${String(hoy.getDate()).padStart(2, '0')}`;
   const isoInicio = validarFechaISO(fechaInicio, 'fechaInicio');
-  if (new Date(isoInicio) < hoy) {
+  const inicioStr = new Date(isoInicio).toISOString().slice(0, 10);
+  if (inicioStr < hoyStr) {
     throw errorHttp('La fecha de inicio no puede ser anterior a hoy.', 422);
   }
 
@@ -1197,34 +1302,6 @@ export async function crearSuscripcion({
   datos.suscripciones = [...(datos.suscripciones ?? []), nueva];
   await guardarDatos(datos);
   return suscripcionPublica(nueva);
-}
-
-/**
- * Renueva (o modifica) una suscripción existente.
- * @param {string} id
- * @param {{ fechaVencimiento?, tipoPlan?, activa? }} cambios
- * @returns {Promise<object>}
- */
-export async function renovarSuscripcion(id, cambios = {}) {
-  const datos = await leerDatos();
-  const subs  = datos.suscripciones ?? [];
-  const sub   = subs.find((s) => s.id === id);
-  if (!sub) throw errorHttp(`Suscripción '${id}' no encontrada.`, 404);
-
-  if (cambios.fechaVencimiento !== undefined) {
-    sub.fechaVencimiento = validarFechaISO(cambios.fechaVencimiento, 'fechaVencimiento');
-  }
-  if (cambios.tipoPlan !== undefined) {
-    const planesValidos = ['MENSUAL', 'TRIMESTRAL', 'ANUAL'];
-    if (!planesValidos.includes(cambios.tipoPlan)) {
-      throw errorHttp(`tipoPlan inválido. Opciones: ${planesValidos.join(', ')}`, 422);
-    }
-    sub.tipoPlan = cambios.tipoPlan;
-  }
-  if (cambios.activa !== undefined) sub.activa = Boolean(cambios.activa);
-
-  await guardarDatos(datos);
-  return suscripcionPublica(sub);
 }
 
 // ---------------------------------------------------------------------------
@@ -1273,6 +1350,24 @@ export async function calcularArqueoCaja(desde) {
     totalAcumulado = Math.round((totalAcumulado + monto) * 100) / 100;
   }
 
+  // Cobros de suscripciones registrados en el turno: también entran a caja
+  const subsDelTurno = (datos.suscripciones ?? []).filter((s) => {
+    const fecha = new Date(s.creadoEn ?? s.fechaInicio);
+    return !Number.isNaN(fecha.getTime()) && fecha >= inicio && s.montoPagado != null;
+  });
+
+  const porMetodoSubs = { EFECTIVO: { total: 0, ventas: 0 }, TARJETA: { total: 0, ventas: 0 } };
+  let totalSubs = 0;
+  for (const sub of subsDelTurno) {
+    const metodo = sub.metodoCobro === 'TARJETA' ? 'TARJETA' : 'EFECTIVO';
+    const monto  = Number(sub.montoPagado) || 0;
+    porMetodoSubs[metodo].total = Math.round((porMetodoSubs[metodo].total + monto) * 100) / 100;
+    porMetodoSubs[metodo].ventas += 1;
+    porMetodo[metodo].total       = Math.round((porMetodo[metodo].total + monto) * 100) / 100;
+    totalSubs     = Math.round((totalSubs + monto) * 100) / 100;
+    totalAcumulado = Math.round((totalAcumulado + monto) * 100) / 100;
+  }
+
   return {
     generadoEn:        ahora.toISOString(),
     inicioTurno:       inicio.toISOString(),
@@ -1280,6 +1375,12 @@ export async function calcularArqueoCaja(desde) {
     totalCobros:       pagosDelTurno.length,
     montoAcumulado:    totalAcumulado,
     porMetodo,
+    suscripciones:     {
+      total:   totalSubs,
+      ventas:  subsDelTurno.length,
+      porMetodo: porMetodoSubs,
+      lista:   subsDelTurno.map(suscripcionPublica),
+    },
     pagos:             pagosDelTurno,
   };
 }

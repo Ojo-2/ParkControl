@@ -2,13 +2,13 @@
  * testApi.js
  * Suite de integración para la API REST de ParkControl.
  *
- * Requisito previo: el servidor debe estar corriendo en localhost:3000.
+ * Requisito previo: el servidor debe estar corriendo en localhost:3001.
  *   → npm start  (en otra terminal)
  * Ejecución:
  *   → node tests/testApi.js
  */
 
-const BASE = 'http://localhost:3000/api';
+const BASE = 'http://localhost:3001/api';
 
 // ---------------------------------------------------------------------------
 // Runner liviano

@@ -1,11 +1,13 @@
 /**
  * estancias.js
  * Router Express para las operaciones de entrada, salida, cobro y OCR.
+ *
+ * El endpoint POST /ocr delega en Plate Recognizer (Cloud ALPR).
+ * Tesseract.js permanece instalado como motor de respaldo opcional.
  */
 
 import { Router } from 'express';
 import multer from 'multer';
-import { createWorker } from 'tesseract.js';
 import {
   registrarEntrada,
   consultarSalida,
@@ -15,121 +17,169 @@ import {
 const router = Router();
 
 // ---------------------------------------------------------------------------
-// Multer — almacenamiento en memoria (sin escritura a disco)
-// Límite: 10 MB, solo imágenes
+// Plate Recognizer — configuración
+// ---------------------------------------------------------------------------
+const PLATE_RECOGNIZER_URL   = 'https://api.platerecognizer.com/v1/plate-reader/';
+const PLATE_RECOGNIZER_TOKEN = '70eaa788528d2edee6440b46035aa69151f27839';
+
+// ---------------------------------------------------------------------------
+// Multer — memoria, sin escritura a disco, límite 10 MB
 // ---------------------------------------------------------------------------
 const upload = multer({
   storage: multer.memoryStorage(),
   limits:  { fileSize: 10 * 1024 * 1024 },
   fileFilter(_req, file, cb) {
-    if (/^image\/(jpeg|png|webp|gif|bmp|tiff)$/.test(file.mimetype)) {
-      cb(null, true);
-    } else {
-      cb(new Error('Solo se aceptan imágenes JPG, PNG o WEBP.'));
-    }
+    /^image\/(jpeg|png|webp|gif|bmp|tiff)$/.test(file.mimetype)
+      ? cb(null, true)
+      : cb(new Error('Solo se aceptan imágenes JPG, PNG o WEBP.'));
   },
 });
 
 // ---------------------------------------------------------------------------
-// Helpers OCR
+// Helpers
 // ---------------------------------------------------------------------------
 
 /**
- * Expresión regular para extraer una placa mexicana del texto OCR.
- * Acepta los formatos:
- *   - Moderno 3+3 : ABC-123 / ABC123
- *   - Viejo  3+2+2: ABC-12-34 / ABC1234
- *   - Moto   3+4  : ABC-1234
- * Captura entre 5 y 10 caracteres alfanuméricos y guiones.
+ * Normaliza el texto de la placa: solo A-Z y 0-9, sin espacios ni guiones.
+ * Plate Recognizer ya devuelve la placa sin espacios pero puede tener
+ * guiones dependiendo del país.
  */
-const REGEX_PLACA = /\b([A-Z]{2,4}[-\s]?[0-9A-Z]{2,4}[-\s]?[0-9A-Z]{0,4})\b/i;
+function normalizarPlaca(texto) {
+  return String(texto ?? '')
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, '');
+}
 
 /**
- * Limpia el texto extraído y retorna la placa normalizada o null.
+ * Escoge el mejor resultado del array `results` de Plate Recognizer:
+ * el que tenga mayor `score` de placa.
  */
-function extraerPlaca(textoOcr) {
-  // Eliminar todo lo que no sea alfanumérico o guion y pasar a mayúsculas
-  const limpio = textoOcr
-    .replace(/[^A-Z0-9\s\-]/gi, ' ')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .toUpperCase();
-
-  const coincidencia = limpio.match(REGEX_PLACA);
-  if (!coincidencia) return null;
-
-  // Eliminar guiones y espacios internos para normalizar
-  return coincidencia[1].replace(/[-\s]/g, '').toUpperCase();
+function mejorResultado(results = []) {
+  if (!results.length) return null;
+  return results.reduce(
+    (mejor, actual) => (actual.score ?? 0) > (mejor.score ?? 0) ? actual : mejor,
+    results[0],
+  );
 }
 
 // ---------------------------------------------------------------------------
 // POST /api/estancias/ocr
-// Recibe multipart/form-data con campo "imagen".
-// Devuelve { ok, placa, confianza } o error descriptivo.
+//
+// Recibe: multipart/form-data, campo "imagen" (JPG / PNG / WEBP, ≤ 10 MB).
+// Envía:  la imagen a Plate Recognizer Cloud API y retorna la placa
+//         normalizada junto con la confianza y el tipo de vehículo detectado.
+//
+// Respuesta exitosa:
+//   { ok: true, placa, confianza, tipoVehiculo, region, candidatos }
+//
+// Respuesta sin placa detectada (HTTP 422):
+//   { ok: false, mensaje }
+//
+// Respuesta con error de API (HTTP 502):
+//   { ok: false, mensaje }
 // ---------------------------------------------------------------------------
 router.post('/ocr', upload.single('imagen'), async (req, res) => {
   if (!req.file) {
     return res.status(400).json({
-      ok:     false,
+      ok:      false,
       mensaje: 'Se requiere una imagen en el campo "imagen" (multipart/form-data).',
     });
   }
 
-  let worker;
   try {
-    // Inicializar Tesseract con idioma español e inglés
-    // `spa+eng` cubre placas con letras y números mixtos
-    worker = await createWorker(['spa', 'eng'], 1, {
-      // Suprimir logs en producción
-      logger: () => {},
+    // Construir el FormData para Plate Recognizer
+    // Node 18+ tiene FormData nativo; multer ya nos da el buffer en memoria
+    const form = new FormData();
+    form.append(
+      'upload',
+      new Blob([req.file.buffer], { type: req.file.mimetype }),
+      req.file.originalname ?? 'placa.jpg',
+    );
+    // Región de México para mejorar la precisión en placas mexicanas
+    form.append('regions', 'mx');
+
+    // Llamada a Plate Recognizer
+    const respuesta = await fetch(PLATE_RECOGNIZER_URL, {
+      method:  'POST',
+      headers: { Authorization: `Token ${PLATE_RECOGNIZER_TOKEN}` },
+      body:    form,
     });
 
-    // Configurar Tesseract para modo página automático (PSM 3)
-    // y solo reconocer caracteres alfanuméricos y guiones
-    await worker.setParameters({
-      tessedit_char_whitelist: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-',
-      tessedit_pageseg_mode: '3',
-    });
-
-    // Ejecutar OCR sobre el buffer de memoria
-    const { data } = await worker.recognize(req.file.buffer);
-    const textoOcr  = data.text ?? '';
-    const confianza = data.confidence ?? 0;
-
-    const placa = extraerPlaca(textoOcr);
-
-    if (!placa || placa.length < 4) {
-      return res.status(422).json({
+    // Error HTTP de la API externa (ej. 401 token inválido, 429 límite)
+    if (!respuesta.ok) {
+      const cuerpo = await respuesta.text().catch(() => '');
+      console.error('[OCR] Plate Recognizer respondió', respuesta.status, cuerpo);
+      return res.status(502).json({
         ok:      false,
-        mensaje: 'No se detectó una placa legible en la imagen. Ingresa la placa manualmente.',
-        textoBruto: textoOcr.trim().slice(0, 200),
+        mensaje: `Error al contactar el servicio OCR (HTTP ${respuesta.status}). Ingresa la placa manualmente.`,
+        detalle: cuerpo.slice(0, 300),
       });
     }
 
+    const datos = await respuesta.json();
+    const mejor = mejorResultado(datos.results);
+
+    // Sin resultados → invitar a captura manual
+    if (!mejor || !mejor.plate) {
+      return res.status(422).json({
+        ok:      false,
+        mensaje: 'No se detectó ninguna placa en la imagen. Intenta desde un ángulo más frontal o ingresa la placa manualmente.',
+      });
+    }
+
+    const placa      = normalizarPlaca(mejor.plate);
+    const confianza  = Math.round((mejor.score ?? 0) * 100 * 100) / 100; // porcentaje con 2 decimales
+
+    // Placa demasiado corta → probablemente ruido de imagen
+    if (placa.length < 4) {
+      return res.status(422).json({
+        ok:      false,
+        mensaje: `Placa detectada ("${placa}") demasiado corta para ser válida. Intenta con mejor iluminación o ingresa la placa manualmente.`,
+      });
+    }
+
+    // Tipo de vehículo (Plate Recognizer devuelve "Sedan", "SUV", "Motorcycle", etc.)
+    const tipoVehiculoRaw = mejor.vehicle?.type ?? null;
+
+    // Mapeo al dominio de ParkControl
+    const mapaVehiculo = {
+      motorcycle: 'MOTOCICLETA',
+      motorbike:  'MOTOCICLETA',
+      moped:      'MOTOCICLETA',
+      suv:        'SUV',
+      pickup:     'SUV',
+      van:        'SUV',
+      truck:      'SUV',
+      bus:        'SUV',
+    };
+    const tipoVehiculo = tipoVehiculoRaw
+      ? (mapaVehiculo[tipoVehiculoRaw.toLowerCase()] ?? 'AUTOMOVIL')
+      : null;
+
+    // Candidatos alternativos (para mostrar al cajero si desea revisar)
+    const candidatos = (mejor.candidates ?? [])
+      .map((c) => ({ placa: normalizarPlaca(c.plate), confianza: Math.round((c.score ?? 0) * 100 * 100) / 100 }))
+      .filter((c) => c.placa.length >= 4);
+
     return res.json({
-      ok:       true,
+      ok:          true,
       placa,
-      confianza: Math.round(confianza * 100) / 100,
-      textoBruto: textoOcr.trim().slice(0, 200),
+      confianza,
+      tipoVehiculo,
+      region:      mejor.region?.code ?? null,
+      candidatos,
     });
   } catch (err) {
     console.error('[OCR error]', err.message);
     return res.status(500).json({
       ok:      false,
-      mensaje: `Error al procesar la imagen: ${err.message}`,
+      mensaje: `Error interno al procesar la imagen: ${err.message}`,
     });
-  } finally {
-    // Liberar el worker siempre, incluso si hubo error
-    if (worker) {
-      try { await worker.terminate(); } catch { /* ignorar */ }
-    }
   }
 });
 
 // ---------------------------------------------------------------------------
 // POST /api/estancias/entrada
-// Registra la entrada de un vehículo al estacionamiento.
-// Body: { placa, tipoVehiculo, cajonId }
 // ---------------------------------------------------------------------------
 router.post('/entrada', async (req, res) => {
   const { placa, tipoVehiculo, cajonId, fechaEntradaOverride } = req.body;
@@ -145,53 +195,37 @@ router.post('/entrada', async (req, res) => {
     const estancia = await registrarEntrada({ placa, tipoVehiculo, cajonId, fechaEntradaOverride });
     return res.status(201).json({ ok: true, data: estancia });
   } catch (err) {
-    return res.status(err.codigoHttp ?? 500).json({
-      ok:      false,
-      mensaje: err.message,
-    });
+    return res.status(err.codigoHttp ?? 500).json({ ok: false, mensaje: err.message });
   }
 });
 
 // ---------------------------------------------------------------------------
 // GET /api/estancias/salida/:placa
-// Cotiza el cobro de salida sin finalizar la estancia.
-// Query param opcional: ?descuentoId=DESC-xxx
 // ---------------------------------------------------------------------------
 router.get('/salida/:placa', async (req, res) => {
   try {
     const resultado = await consultarSalida(req.params.placa, req.query.descuentoId);
     return res.json({ ok: true, data: resultado });
   } catch (err) {
-    return res.status(err.codigoHttp ?? 500).json({
-      ok:      false,
-      mensaje: err.message,
-    });
+    return res.status(err.codigoHttp ?? 500).json({ ok: false, mensaje: err.message });
   }
 });
 
 // ---------------------------------------------------------------------------
 // POST /api/estancias/pago
-// Registra el pago, cierra la estancia y libera el cajón.
-// Body: { estanciaId, metodoPago, requiereFactura, datosFiscales?, descuentoId? }
 // ---------------------------------------------------------------------------
 router.post('/pago', async (req, res) => {
   const { estanciaId, metodoPago, requiereFactura, datosFiscales, descuentoId } = req.body;
 
   if (!estanciaId) {
-    return res.status(400).json({
-      ok:      false,
-      mensaje: 'El campo estanciaId es requerido',
-    });
+    return res.status(400).json({ ok: false, mensaje: 'El campo estanciaId es requerido' });
   }
 
   try {
     const pago = await registrarPago({ estanciaId, metodoPago, requiereFactura, datosFiscales, descuentoId });
     return res.status(201).json({ ok: true, data: pago });
   } catch (err) {
-    return res.status(err.codigoHttp ?? 500).json({
-      ok:      false,
-      mensaje: err.message,
-    });
+    return res.status(err.codigoHttp ?? 500).json({ ok: false, mensaje: err.message });
   }
 });
 

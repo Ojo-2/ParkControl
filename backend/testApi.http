@@ -1,7 +1,7 @@
 ### ParkControl – Pruebas de integración secuenciales
 ### Usar con la extensión "REST Client" de VS Code (humao.rest-client)
 
-@base = http://localhost:3000/api
+@base = http://localhost:3001/api
 
 # ─────────────────────────────────────────────────────────────
 # 0. Health Check

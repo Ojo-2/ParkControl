@@ -69,10 +69,13 @@ export const ETIQUETA_ROL = Object.freeze({
  * Piso      { id, nombre, cajones: Cajon[], resumen: { total, disponibles, ocupados, mantenimiento } }
  * ReporteDia{
  *   fecha, generadoEn,
- *   ingresos:   { total, pagos, ticketPromedio, porMetodo: { EFECTIVO, TARJETA } },
+ *   ingresos:   { total, pagos, ticketPromedio,
+ *                 porMetodo: { EFECTIVO, TARJETA },
+ *                 suscripciones: { total, ventas, porMetodo: { EFECTIVO, TARJETA } } },
  *   ocupacion:  { hayDatos, porcentaje, cajonesTotales, minutosOcupados, minutosDisponibles },
  *   estancias:  Array<{ id, placa, codigoCajon, tipoVehiculo, fechaEntrada, fechaSalida,
- *                       minutos, estado, monto, metodoPago, folioPago }>
+ *                       minutos, estado, monto, metodoPago, folioPago }>,
+ *   suscripciones: Array<{ id, nombre, placa, tipoPlan, montoPagado, metodoCobro, creadoEn }>
  * }
  */
 
@@ -88,12 +91,3 @@ export const ETIQUETA_PLAN = Object.freeze({
   ANUAL:      'Anual',
 });
 
-/** Catálogo demo para el simulador OCR (RF-04). */
-export const PLACAS_DEMO_OCR = Object.freeze([
-  { placa: 'ABC123',  tipoVehiculo: 'AUTOMOVIL',  descripcion: 'Sedán blanco' },
-  { placa: 'XYZ789',  tipoVehiculo: 'MOTOCICLETA', descripcion: 'Moto roja' },
-  { placa: 'SUV001',  tipoVehiculo: 'SUV',         descripcion: 'Camioneta negra' },
-  { placa: 'RV001',   tipoVehiculo: 'AUTOMOVIL',   descripcion: 'Abonado – Roberto Vega' },
-  { placa: 'ET200',   tipoVehiculo: 'AUTOMOVIL',   descripcion: 'Abonada – Elena Torres' },
-  { placa: 'TEST99',  tipoVehiculo: 'AUTOMOVIL',   descripcion: 'Vehículo de prueba' },
-]);

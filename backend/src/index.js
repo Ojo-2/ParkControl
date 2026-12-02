@@ -16,12 +16,33 @@ import routerReportes       from './routes/reportes.js';
 import routerSuscripciones  from './routes/suscripciones.js';
 
 const app  = express();
-const PORT = process.env.PORT ?? 3000;
+const PORT = process.env.PORT || 3001;
+
+// ---------------------------------------------------------------------------
+// CORS — en producción los orígenes válidos llegan en ORIGENES_PERMITIDOS
+// (lista separada por comas, p.ej. "https://parkcontrol.vercel.app").
+// En desarrollo se aceptan siempre los orígenes locales de Vite.
+// ---------------------------------------------------------------------------
+const ORIGENES_DESARROLLO = [
+  'http://localhost:5173',
+  'http://localhost:4173',
+  'http://127.0.0.1:5173',
+  'http://127.0.0.1:4173',
+];
+
+const origenesPermitidos = [
+  ...ORIGENES_DESARROLLO,
+  ...(process.env.ORIGENES_PERMITIDOS ?? '')
+    .split(',')
+    .map((origen) => origen.trim())
+    .filter(Boolean),
+];
+
+app.use(cors({ origin: origenesPermitidos }));
 
 // ---------------------------------------------------------------------------
 // Middlewares globales
 // ---------------------------------------------------------------------------
-app.use(cors());
 app.use(express.json());
 
 // ---------------------------------------------------------------------------

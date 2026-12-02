@@ -29,7 +29,7 @@ export const DESTINOS = Object.freeze([
     etiqueta: 'Clientes frecuentes',
     etiquetaBarra: 'Abonados',
     icono: Users,
-    soloAdmin: true,
+    soloAdmin: false,
   },
   { id: VISTAS.ADMINISTRACION, etiqueta: 'Administración',      icono: Boxes,            soloAdmin: true  },
 ]);
@@ -44,7 +44,7 @@ export function esAdministrador(usuario) {
   return usuario?.rol === 'ADMINISTRADOR';
 }
 
-/** Un cajero sólo entra a Caja; el resto de vistas exige Administrador. */
+/** Un cajero entra a Caja y Abonados; el resto de vistas exige Administrador. */
 export function puedeVer(usuario, vista) {
   if (!usuario) return false;
   const destino = DESTINOS.find((d) => d.id === vista);

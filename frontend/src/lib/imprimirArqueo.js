@@ -44,6 +44,7 @@ export function imprimirArqueo(datos) {
 
   <div class="fila"><span>Efectivo:</span><span>$${efectivo}</span></div>
   <div class="fila"><span>Tarjeta:</span><span>$${tarjeta}</span></div>
+  <div class="fila"><span>Suscripciones (${datos.suscripciones?.ventas ?? 0}):</span><span>$${Number(datos.suscripciones?.total ?? 0).toFixed(2)}</span></div>
   <div class="sep"></div>
 
   <div class="fila total"><span>TOTAL EN CAJA:</span><span>$${total}</span></div>

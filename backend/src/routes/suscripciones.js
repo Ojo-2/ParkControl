@@ -8,7 +8,6 @@ import {
   obtenerSuscripciones,
   buscarSuscripcionPorPlaca,
   crearSuscripcion,
-  renovarSuscripcion,
   calcularArqueoCaja,
 } from '../data/almacenamiento.js';
 
@@ -58,14 +57,6 @@ router.post('/', async (req, res) => {
       montoPagado, metodoCobro,
     });
     return res.status(201).json({ ok: true, data: nueva });
-  } catch (e) { return err(res, e); }
-});
-
-// PATCH /api/suscripciones/:id  — renovar o archivar
-router.patch('/:id', async (req, res) => {
-  try {
-    const actualizada = await renovarSuscripcion(req.params.id, req.body ?? {});
-    return res.json({ ok: true, data: actualizada });
   } catch (e) { return err(res, e); }
 });
 

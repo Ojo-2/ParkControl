@@ -68,8 +68,8 @@ function FormularioLogin() {
     <div className="mx-auto w-full max-w-[448px] rounded-card border border-line bg-surface p-5 sm:p-6">
       <h1 className="text-xl font-bold tracking-[-0.01em] text-ink">Iniciar sesión</h1>
       <p className="mt-1 text-[13px] leading-5 text-ink-3">
-        La cuenta define el acceso: Caja para el rol Cajero; reportes, tarifas y
-        administración para el rol Administrador.
+        La cuenta define el acceso: Caja y Abonados para el rol Cajero; reportes,
+        tarifas y administración para el rol Administrador.
       </p>
 
       <form onSubmit={entrar} noValidate className="mt-5">
@@ -119,22 +119,59 @@ function FormularioLogin() {
           {enviando ? 'Entrando…' : 'Entrar'}
         </Button>
       </form>
+    </div>
+  );
+}
 
-      <details className="mt-5 border-t border-line-soft pt-3">
-        <summary className="cursor-pointer text-xs font-medium text-ink-3">
-          Accesos de demostración
-        </summary>
-        <dl className="mt-2 grid gap-1 font-mono text-xs tabular-nums text-ink-3">
-          <div className="flex justify-between gap-3">
-            <dt>Cajero</dt>
-            <dd>cajero / caja1234</dd>
+// ---------------------------------------------------------------------------
+// Pantalla de bienvenida / onboarding del primer administrador
+// ---------------------------------------------------------------------------
+function PantallaSetup({ onCompletado }) {
+  return (
+    <div className="mx-auto w-full max-w-[860px]">
+      {/* Hero de bienvenida */}
+      <div className="mb-8 text-center">
+        <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-brand shadow-lg">
+          <span className="text-2xl font-black tracking-tight text-white">P</span>
+        </div>
+        <h1 className="text-3xl font-bold tracking-[-0.02em] text-ink sm:text-4xl">
+          ¡Bienvenido a <span className="text-brand">ParkControl</span>!
+        </h1>
+        <p className="mt-3 text-[15px] leading-6 text-ink-3 sm:text-base">
+          Sistema de gestión integral de estacionamientos.<br className="hidden sm:block" />
+          Configura tu cuenta principal para comenzar.
+        </p>
+      </div>
+
+      {/* Capacidades */}
+      <div className="mb-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        {[
+          { emoji: '🅿️', titulo: 'Control de caja',    desc: 'Registra entradas, cobra salidas y gestiona cajones en tiempo real.' },
+          { emoji: '💲', titulo: 'Tarifas dinámicas',  desc: 'Configura precios por hora, fracciones y franjas nocturnas.' },
+          { emoji: '📊', titulo: 'Reportes',           desc: 'Consulta ingresos diarios, ocupación y exporta a PDF o CSV.' },
+          { emoji: '🏗️', titulo: 'Infraestructura',   desc: 'Administra pisos, cajones, usuarios y suscripciones.' },
+        ].map(({ emoji, titulo, desc }) => (
+          <div key={titulo} className="rounded-card border border-line bg-surface p-4">
+            <div className="text-2xl">{emoji}</div>
+            <p className="mt-2 text-sm font-semibold text-ink">{titulo}</p>
+            <p className="mt-1 text-[12px] leading-4 text-ink-3">{desc}</p>
           </div>
-          <div className="flex justify-between gap-3">
-            <dt>Administrador</dt>
-            <dd>admin / admin1234</dd>
+        ))}
+      </div>
+
+      {/* Formulario de registro */}
+      <div className="rounded-card border border-brand/30 bg-surface p-5 sm:p-6 shadow-sm">
+        <div className="flex items-center gap-3 mb-5">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-brand/10">
+            <Settings2 size={18} className="text-brand" aria-hidden="true" />
           </div>
-        </dl>
-      </details>
+          <div>
+            <h2 className="text-base font-bold text-ink">Registrar Administrador Principal</h2>
+            <p className="text-[13px] text-ink-3">Esta cuenta tendrá acceso completo al sistema.</p>
+          </div>
+        </div>
+        <FormularioRegistroInicial onCompletado={onCompletado} />
+      </div>
     </div>
   );
 }
@@ -212,24 +249,7 @@ function FormularioRegistroInicial({ onCompletado }) {
   }
 
   return (
-    <div className="mx-auto w-full max-w-[448px] rounded-card border border-line bg-surface p-5 sm:p-6">
-      {/* Cabecera del formulario */}
-      <div className="flex items-start gap-3">
-        <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-brand/10">
-          <Settings2 size={18} className="text-brand" aria-hidden="true" />
-        </div>
-        <div>
-          <h1 className="text-xl font-bold tracking-[-0.01em] text-ink">
-            Configuración inicial
-          </h1>
-          <p className="mt-0.5 text-[13px] leading-5 text-ink-3">
-            No existe ningún administrador. Registra la cuenta principal para
-            comenzar a usar el sistema.
-          </p>
-        </div>
-      </div>
-
-      <form onSubmit={registrar} noValidate className="mt-5 space-y-4">
+    <form onSubmit={registrar} noValidate className="space-y-4">
         <TextField
           id="setup-nombre"
           etiqueta="Nombre completo"
@@ -296,8 +316,7 @@ function FormularioRegistroInicial({ onCompletado }) {
           {enviando ? 'Guardando…' : 'Crear administrador'}
         </Button>
       </form>
-    </div>
-  );
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -401,9 +420,9 @@ export default function Login() {
   if (modo === 'setup') {
     return (
       <>
-        <Header subtitulo="Configuración inicial" />
+        <Header subtitulo="Configuración inicial · Bienvenido" />
         <main className="mx-auto w-full max-w-[1600px] px-4 py-8 sm:px-6 sm:py-12">
-          <FormularioRegistroInicial onCompletado={alCompletarSetup} />
+          <PantallaSetup onCompletado={alCompletarSetup} />
         </main>
       </>
     );

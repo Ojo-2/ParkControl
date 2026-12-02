@@ -2,9 +2,16 @@
  * api.js
  * Capa de acceso a la API REST de ParkControl.
  * Todos los errores HTTP se propagan como Error con el mensaje del backend.
+ *
+ * La URL base se define en VITE_API_URL (Vercel/producción); en desarrollo
+ * se usa el backend local en el puerto 3001.
  */
 
-const API_BASE = 'http://localhost:3000/api';
+const RAIZ_API = import.meta.env.VITE_API_URL || 'http://localhost:3001';
+// Acepta VITE_API_URL con o sin el sufijo /api
+const API_BASE = /\/api\/?$/.test(RAIZ_API)
+  ? RAIZ_API.replace(/\/+$/, '')
+  : `${RAIZ_API.replace(/\/+$/, '')}/api`;
 
 /** Wrapper genérico que lanza si ok === false o HTTP >= 400. */
 async function request(method, path, body) {
@@ -136,6 +143,17 @@ export async function crearCajon(datosCajon) {
   return request('POST', '/infraestructura/cajones', datosCajon);
 }
 
+/** GET /api/infraestructura/pisos — lista de todos los pisos */
+export async function getPisos() {
+  return request('GET', '/infraestructura/pisos');
+}
+
+/** POST /api/infraestructura/pisos — crea un nuevo piso (máx. 10)
+ *  @param {{ nombre: string }} datos */
+export async function crearPiso(datos) {
+  return request('POST', '/infraestructura/pisos', datos);
+}
+
 /** PATCH /api/infraestructura/cajones/:id @param {{ estado }} */
 export async function actualizarCajon(id, cambios) {
   return request('PATCH', `/infraestructura/cajones/${encodeURIComponent(id)}`, cambios);
@@ -173,11 +191,6 @@ export async function getSuscripcionPorPlaca(placa) {
 /** POST /api/suscripciones */
 export async function crearSuscripcion(datos) {
   return request('POST', '/suscripciones', datos);
-}
-
-/** PATCH /api/suscripciones/:id */
-export async function renovarSuscripcion(id, cambios) {
-  return request('PATCH', `/suscripciones/${encodeURIComponent(id)}`, cambios);
 }
 
 // ---------------------------------------------------------------------------

@@ -99,6 +99,8 @@ export function exportarPDF(reporte) {
 
   const efectivo = ingresos?.porMetodo?.EFECTIVO?.total ?? 0;
   const tarjeta  = ingresos?.porMetodo?.TARJETA?.total  ?? 0;
+  const subsTotal = ingresos?.suscripciones?.total ?? 0;
+  const subsVentas = ingresos?.suscripciones?.ventas ?? 0;
   const ocupPct  = ocupacion?.hayDatos ? `${Number(ocupacion.porcentaje).toFixed(1)} %` : '—';
 
   const html = `<!doctype html>
@@ -115,7 +117,7 @@ export function exportarPDF(reporte) {
     .logo  { font-size:16pt; font-weight:700; color:#1d4ed8; }
     .logo span { color:#111; }
     .subtitulo { font-size:8pt; text-align:right; color:#6b7280; line-height:1.4; }
-    .resumen   { display:grid; grid-template-columns:repeat(4,1fr); gap:8px; margin-bottom:14px; }
+    .resumen   { display:grid; grid-template-columns:repeat(5,1fr); gap:8px; margin-bottom:14px; }
     .tarjeta   { border:1px solid #e5e7eb; border-radius:6px; padding:8px 10px; }
     .tarjeta .etiqueta { font-size:7.5pt; color:#6b7280; text-transform:uppercase; letter-spacing:.04em; }
     .tarjeta .valor    { font-size:14pt; font-weight:700; color:#1d4ed8; margin-top:2px; font-variant-numeric:tabular-nums; }
@@ -141,6 +143,11 @@ export function exportarPDF(reporte) {
     <div class="tarjeta">
       <div class="etiqueta">Cobros realizados</div>
       <div class="valor">${ingresos?.pagos ?? 0}</div>
+    </div>
+    <div class="tarjeta">
+      <div class="etiqueta">Suscripciones</div>
+      <div class="valor" style="font-size:12pt">$${Number(subsTotal).toFixed(2)}</div>
+      <div class="etiqueta" style="margin-top:2px">${subsVentas} cobradas</div>
     </div>
     <div class="tarjeta">
       <div class="etiqueta">Efectivo / Tarjeta</div>

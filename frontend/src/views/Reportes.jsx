@@ -11,7 +11,7 @@ import { exportarCSV, exportarPDF } from '../lib/exportar.js';
 import {
   conteo, diaDesdeISO, fechaCorta, fechaISODia, fechaLarga, horaCorta, moneda, numero, porcentaje,
 } from '../lib/formato.js';
-import { ETIQUETA_METODO } from '../lib/dominio.js';
+import { ETIQUETA_METODO, ETIQUETA_PLAN } from '../lib/dominio.js';
 
 /** Entrada con fecha sólo cuando la estancia viene de otro día. */
 function entradaDe(fila, dia) {
@@ -63,6 +63,29 @@ const COLUMNAS = (dia) => [
   },
 ];
 
+const COLUMNAS_SUBS = [
+  { clave: 'nombre', encabezado: 'Titular' },
+  { clave: 'placa', encabezado: 'Placa', mono: true },
+  { clave: 'tipoPlan', encabezado: 'Plan', render: (f) => ETIQUETA_PLAN[f.tipoPlan] ?? f.tipoPlan ?? '—' },
+  {
+    clave: 'montoPagado',
+    encabezado: 'Monto',
+    mono: true,
+    numerico: true,
+    render: (f) => (f.montoPagado != null ? moneda(f.montoPagado) : '—'),
+  },
+  {
+    clave: 'metodoCobro',
+    encabezado: 'Método',
+    render: (f) => ETIQUETA_METODO[f.metodoCobro] ?? '—',
+  },
+  {
+    clave: 'creadoEn',
+    encabezado: 'Cobrada',
+    render: (f) => (f.creadoEn ? horaCorta(new Date(f.creadoEn)) : '—'),
+  },
+];
+
 /**
  * Reporte del día: importes cobrados, ocupación promedio e historial de
  * estancias. El selector de día manda sobre las tres regiones, así que lo que
@@ -82,6 +105,7 @@ export default function Reportes() {
   const ingresos = datos?.ingresos;
   const ocupacion = datos?.ocupacion;
   const estancias = datos?.estancias ?? [];
+  const suscripciones = datos?.suscripciones ?? [];
   const dia = datos?.fecha ?? fecha;
   const diaLegible = dia ? fechaLarga(diaDesdeISO(dia)) : '';
 
@@ -93,15 +117,29 @@ export default function Reportes() {
       valor: moneda(ingresos?.total ?? 0),
       sufijo: 'MXN',
       detalle: ingresos
-        ? `${conteo(ingresos.pagos, 'pago', 'pagos')} · Efectivo ${moneda(
-            ingresos.porMetodo?.EFECTIVO?.total ?? 0,
-          )} · Tarjeta ${moneda(ingresos.porMetodo?.TARJETA?.total ?? 0)}`
+        ? `${conteo(ingresos.pagos, 'pago', 'pagos')} + ${conteo(
+            ingresos.suscripciones?.ventas ?? 0,
+            'suscripción',
+            'suscripciones',
+          )} · Efectivo ${moneda(ingresos.porMetodo?.EFECTIVO?.total ?? 0)} · Tarjeta ${moneda(
+            ingresos.porMetodo?.TARJETA?.total ?? 0,
+          )}`
         : 'Sin cargar',
     },
     {
       etiqueta: 'Estancias cobradas',
       valor: numero(ingresos?.pagos ?? 0),
       detalle: `${conteo(cobradas, 'estancia', 'estancias')} en el historial`,
+    },
+    {
+      etiqueta: 'Suscripciones cobradas',
+      valor: moneda(ingresos?.suscripciones?.total ?? 0),
+      sufijo: 'MXN',
+      detalle: ingresos?.suscripciones
+        ? `${conteo(ingresos.suscripciones.ventas, 'suscripción', 'suscripciones')} · Efectivo ${moneda(
+            ingresos.suscripciones.porMetodo?.EFECTIVO?.total ?? 0,
+          )} · Tarjeta ${moneda(ingresos.suscripciones.porMetodo?.TARJETA?.total ?? 0)}`
+        : 'Sin cobros de suscripciones',
     },
     {
       etiqueta: 'Ticket promedio',
@@ -228,6 +266,31 @@ export default function Reportes() {
           cargando={cargando && !datos}
           cargandoTexto="Cargando el historial…"
           vacio={<p className="text-sm text-ink-3">Sin estancias para este día.</p>}
+        />
+      </section>
+
+      <section
+        aria-labelledby="subs-dia-titulo"
+        className="mt-4 rounded-card border border-line bg-surface p-4 sm:p-5"
+      >
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h3 id="subs-dia-titulo" className="text-sm font-semibold text-ink">
+            Suscripciones cobradas
+          </h3>
+          <p className="text-xs text-ink-3">
+            {moneda(ingresos?.suscripciones?.total ?? 0)} en suscripciones
+          </p>
+        </div>
+
+        <TablaDatos
+          className="mt-3"
+          titulo={`Suscripciones cobradas del ${diaLegible || 'día'}`}
+          columnas={COLUMNAS_SUBS}
+          filas={suscripciones}
+          claveFila="id"
+          cargando={cargando && !datos}
+          cargandoTexto="Cargando las suscripciones…"
+          vacio={<p className="text-sm text-ink-3">Sin cobros de suscripciones este día.</p>}
         />
       </section>
 

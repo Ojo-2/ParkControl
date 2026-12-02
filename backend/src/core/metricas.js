@@ -140,6 +140,57 @@ export function resumirIngresos(pagos, desde, hasta) {
 }
 
 /**
+ * Resume los cobros de suscripciones dentro de una ventana de tiempo.
+ * El cobro se registra cuando se crea la suscripción (creadoEn), con el
+ * monto y método capturados en el alta.
+ *
+ * @param {Array<object>} suscripciones
+ * @param {Date} desde
+ * @param {Date} hasta
+ * @returns {{
+ *   total: number,
+ *   ventas: number,
+ *   porMetodo: Record<string, { total: number, ventas: number }>
+ * }}
+ */
+export function resumirSuscripciones(suscripciones, desde, hasta) {
+  const porMetodo = {
+    EFECTIVO: { total: 0, ventas: 0 },
+    TARJETA:  { total: 0, ventas: 0 },
+  };
+
+  let total = 0;
+  let ventas = 0;
+
+  for (const sub of suscripciones ?? []) {
+    const monto = Number(sub.montoPagado);
+    if (sub.montoPagado == null || !Number.isFinite(monto)) continue;
+
+    const fecha = new Date(sub.creadoEn ?? sub.fechaInicio);
+    if (Number.isNaN(fecha.getTime())) continue;
+    if (fecha < desde || fecha > hasta) continue;
+
+    const metodo = sub.metodoCobro === 'TARJETA' ? 'TARJETA' : 'EFECTIVO';
+
+    total += monto;
+    ventas += 1;
+    porMetodo[metodo].total += monto;
+    porMetodo[metodo].ventas += 1;
+  }
+
+  return {
+    total: redondear(total),
+    ventas,
+    porMetodo: Object.fromEntries(
+      Object.entries(porMetodo).map(([metodo, datos]) => [
+        metodo,
+        { total: redondear(datos.total), ventas: datos.ventas },
+      ]),
+    ),
+  };
+}
+
+/**
  * Ocupación promedio del día: minutos-cajón usados entre minutos-cajón
  * transcurridos. Un día futuro no tiene datos (no es 0 %), porque el
  * denominador sería cero.

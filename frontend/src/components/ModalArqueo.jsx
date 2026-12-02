@@ -87,6 +87,14 @@ export default function ModalArqueo({ inicioTurno, onCerrar, onConfirmar }) {
               <dt className="text-[13px] text-ink-3">Tarjeta</dt>
               <dd className="text-sm font-mono tabular-nums text-ink">{moneda(datos.porMetodo?.TARJETA?.total ?? 0)}</dd>
             </div>
+            <div className="flex justify-between border-b border-line-soft pb-2">
+              <dt className="text-[13px] text-ink-3">
+                Suscripciones ({datos.suscripciones?.ventas ?? 0})
+              </dt>
+              <dd className="text-sm font-mono tabular-nums text-ink">
+                {moneda(datos.suscripciones?.total ?? 0)}
+              </dd>
+            </div>
             <div className="flex justify-between pt-1">
               <dt className="text-sm font-semibold text-ink">Total acumulado en caja</dt>
               <dd className="text-xl font-bold font-mono tabular-nums text-brand">{moneda(datos.montoAcumulado)}</dd>

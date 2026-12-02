@@ -1,29 +1,30 @@
 import { useEffect, useRef, useState } from 'react';
-import { Camera, ChevronDown, RefreshCw, ScanLine, X } from 'lucide-react';
+import { Camera, RefreshCw, ScanLine, X } from 'lucide-react';
 import Button from './ui/Button.jsx';
 import { leerPlacaDesdeImagen } from '../lib/ocr.js';
-import { PLACAS_DEMO_OCR } from '../lib/dominio.js';
 
-const TIPOS_ACEPTADOS    = ['image/jpeg', 'image/png', 'image/webp'];
-const TAMANO_MAXIMO_BYTES = 10 * 1024 * 1024; // 10 MB — mismo límite que el backend
+const TIPOS_ACEPTADOS     = ['image/jpeg', 'image/png', 'image/webp'];
+const TAMANO_MAXIMO_BYTES = 10 * 1024 * 1024;
+
+const ETIQUETA_TIPO_VEHICULO = {
+  AUTOMOVIL:   'Automóvil',
+  SUV:         'SUV / Camioneta',
+  MOTOCICLETA: 'Motocicleta',
+};
 
 /**
- * EscanerPlaca — tres modos de captura (RF-04):
+ * EscanerPlaca — dos modos de captura (RF-04 + Plate Recognizer):
  *
- *   1. CÁMARA TRASERA (tabletas/móviles)
- *      Un <input capture="environment"> activa directamente la cámara
- *      trasera del dispositivo sin necesidad de WebRTC.
+ *   1. CÁMARA TRASERA — <input capture="environment"> abre directamente la
+ *      cámara trasera en tabletas y móviles sin WebRTC ni permisos extras.
  *
- *   2. GALERÍA / ARCHIVO
- *      El usuario elige una imagen guardada. Útil en escritorio.
- *
- *   3. CATÁLOGO DEMO
- *      Selección rápida de una placa predefinida para demostración
- *      sin necesidad de tener cámara ni imagen.
+ *   2. GALERÍA / ARCHIVO — el usuario elige una foto guardada (útil en
+ *      escritorio o cuando ya tiene la imagen).
  *
  * Flujo al capturar:
- *   imagen → POST /api/estancias/ocr (Tesseract.js en el backend)
- *          → si falla → simulador local
+ *   imagen → POST /api/estancias/ocr
+ *          → Plate Recognizer Cloud API
+ *          → { placa, confianza, tipoVehiculo, candidatos }
  *          → onLeida(placa, tipoVehiculo?)
  *
  * Props:
@@ -31,19 +32,18 @@ const TAMANO_MAXIMO_BYTES = 10 * 1024 * 1024; // 10 MB — mismo límite que el 
  *   deshabilitado                 — bloquea todos los controles
  */
 export default function EscanerPlaca({ onLeida, deshabilitado = false }) {
-  const inputCamaraRef  = useRef(null); // capture="environment"
-  const inputArchivoRef = useRef(null); // sin capture
+  const inputCamaraRef  = useRef(null);
+  const inputArchivoRef = useRef(null);
   const urlRef          = useRef(null);
 
-  const [vista,    setVista]   = useState(null);  // { url, nombre }
-  const [leyendo,  setLeyendo] = useState(false);
-  const [error,    setError]   = useState('');
-  const [anuncio,  setAnuncio] = useState('');
-  const [confianza,setConfianza] = useState(null); // 0-100
-  const [simulado, setSimulado]  = useState(false);
-  const [abierto,  setAbierto]   = useState(false); // dropdown demo
+  const [vista,       setVista]       = useState(null);
+  const [leyendo,     setLeyendo]     = useState(false);
+  const [error,       setError]       = useState('');
+  const [anuncio,     setAnuncio]     = useState('');
+  const [confianza,   setConfianza]   = useState(null);
+  const [candidatos,  setCandidatos]  = useState([]);
+  const [tipoSugeria, setTipoSugeria] = useState(null);
 
-  // Limpiar la URL de objeto al desmontar
   useEffect(
     () => () => { if (urlRef.current) URL.revokeObjectURL(urlRef.current); },
     [],
@@ -64,8 +64,13 @@ export default function EscanerPlaca({ onLeida, deshabilitado = false }) {
       setError('La imagen no puede pesar más de 10 MB.'); return;
     }
 
-    setError(''); setAnuncio(''); setConfianza(null); setSimulado(false);
-    setLeyendo(true); liberarVista();
+    setError('');
+    setAnuncio('');
+    setConfianza(null);
+    setCandidatos([]);
+    setTipoSugeria(null);
+    setLeyendo(true);
+    liberarVista();
 
     const url = URL.createObjectURL(archivo);
     urlRef.current = url;
@@ -73,13 +78,18 @@ export default function EscanerPlaca({ onLeida, deshabilitado = false }) {
 
     try {
       const resultado = await leerPlacaDesdeImagen(archivo);
-      setConfianza(Math.round(resultado.confianza));
-      setSimulado(resultado.simulado ?? false);
-      onLeida(resultado.placa, undefined);
+
+      setConfianza(resultado.confianza);
+      setCandidatos(resultado.candidatos ?? []);
+      setTipoSugeria(resultado.tipoVehiculo ?? null);
+
+      onLeida(resultado.placa, resultado.tipoVehiculo ?? undefined);
+
+      const tipoLabel = resultado.tipoVehiculo
+        ? ` · Tipo detectado: ${ETIQUETA_TIPO_VEHICULO[resultado.tipoVehiculo] ?? resultado.tipoVehiculo}`
+        : '';
       setAnuncio(
-        resultado.simulado
-          ? `Placa simulada: ${resultado.placa}. El backend OCR no estaba disponible.`
-          : `Placa leída: ${resultado.placa} (confianza ${Math.round(resultado.confianza)}%). Revísala antes de registrar.`,
+        `Placa detectada: ${resultado.placa} (${resultado.confianza}% confianza)${tipoLabel}. Revísala antes de registrar.`,
       );
     } catch {
       setError('No se pudo leer la placa. Escríbela manualmente.');
@@ -90,30 +100,50 @@ export default function EscanerPlaca({ onLeida, deshabilitado = false }) {
 
   function alSeleccionarArchivo(evento) {
     const archivo = evento.target.files?.[0];
-    evento.target.value = ''; // permitir reseleccionar el mismo archivo
+    evento.target.value = '';
     procesarArchivo(archivo);
   }
 
-  function seleccionarDemo(item) {
-    onLeida(item.placa, item.tipoVehiculo);
-    setAnuncio(`Placa demo: ${item.placa} (${item.tipoVehiculo}).`);
-    setConfianza(null); setSimulado(true); setAbierto(false); setError('');
+  function seleccionarCandidato(candidato) {
+    onLeida(candidato.placa, undefined);
+    setAnuncio(`Candidato seleccionado: ${candidato.placa}.`);
+    setCandidatos([]);
   }
 
   function quitarImagen() {
-    liberarVista(); setError(''); setAnuncio('Imagen descartada.'); setConfianza(null);
+    liberarVista();
+    setError('');
+    setAnuncio('Imagen descartada.');
+    setConfianza(null);
+    setCandidatos([]);
+    setTipoSugeria(null);
+  }
+
+  // Badge de confianza por color
+  function badgeConfianza(pct) {
+    const color = pct >= 85
+      ? 'bg-emerald-100 text-emerald-700'
+      : pct >= 60
+        ? 'bg-amber-100 text-amber-700'
+        : 'bg-red-100 text-red-700';
+    return (
+      <span className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${color}`} title="Confianza del OCR">
+        {pct}%
+      </span>
+    );
   }
 
   return (
-    <div className="mt-2">
+    <div className="mt-2 space-y-2">
+      {/* ── Fila de botones ── */}
       <div className="flex flex-wrap items-center gap-2">
 
-        {/* ── Botón Cámara trasera (mobile/tablet) ── */}
+        {/* Cámara trasera */}
         <Button
           tamano={44}
           onClick={() => inputCamaraRef.current?.click()}
           disabled={deshabilitado || leyendo}
-          title="Abrir cámara trasera del dispositivo"
+          title="Abrir cámara trasera"
         >
           {leyendo
             ? <RefreshCw size={15} className="animate-spin" aria-hidden="true" />
@@ -121,91 +151,40 @@ export default function EscanerPlaca({ onLeida, deshabilitado = false }) {
           {leyendo ? 'Leyendo placa…' : 'Cámara'}
         </Button>
 
-        {/* ── Botón Galería / archivo ── */}
+        {/* Galería / archivo */}
         <Button
           tamano={44}
           onClick={() => inputArchivoRef.current?.click()}
           disabled={deshabilitado || leyendo}
           aria-describedby="escaner-ayuda"
-          title="Seleccionar imagen de la galería o del disco"
+          title="Seleccionar imagen del disco"
         >
           <ScanLine size={16} aria-hidden="true" />
           Imagen
         </Button>
 
-        {/* ── Desplegable catálogo demo ── */}
-        <div className="relative">
-          <Button
-            tamano={44}
-            onClick={() => setAbierto((v) => !v)}
-            disabled={deshabilitado || leyendo}
-            aria-haspopup="listbox"
-            aria-expanded={abierto}
-            aria-label="Seleccionar placa demo del catálogo OCR"
-            title="Catálogo de placas de demostración"
-          >
-            <ScanLine size={15} aria-hidden="true" />
-            Demo
-            <ChevronDown
-              size={13}
-              aria-hidden="true"
-              className={abierto ? 'rotate-180 transition-transform' : 'transition-transform'}
-            />
-          </Button>
-
-          {abierto && (
-            <ul
-              role="listbox"
-              aria-label="Catálogo de placas demo"
-              className="absolute left-0 top-full z-20 mt-1 min-w-[220px] rounded-card border border-line bg-surface py-1 shadow-md"
-            >
-              {PLACAS_DEMO_OCR.map((item) => (
-                <li key={item.placa}>
-                  <button
-                    type="button"
-                    role="option"
-                    className="flex w-full items-baseline gap-3 px-3 py-2 text-left text-sm hover:bg-canvas"
-                    onClick={() => seleccionarDemo(item)}
-                  >
-                    <span className="font-mono font-semibold text-ink">{item.placa}</span>
-                    <span className="truncate text-xs text-ink-3">{item.descripcion}</span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
-
         <span id="escaner-ayuda" className="text-xs text-ink-3">
-          Cámara, foto o placa demo.
+          Cámara o foto.
         </span>
 
-        {/* Vista previa de la imagen capturada */}
+        {/* Vista previa + badges */}
         {vista && (
           <span className="flex items-center gap-2 rounded-control border border-line-soft bg-canvas py-1 pl-1 pr-1.5">
             <img
               src={vista.url}
-              alt="Vista previa de la placa"
+              alt="Vista previa de la placa capturada"
               className="h-7 w-10 rounded-xs object-cover"
             />
-            <span className="max-w-[132px] truncate text-xs text-ink-2">{vista.nombre}</span>
-            {confianza !== null && !simulado && (
-              <span
-                className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${
-                  confianza >= 80 ? 'bg-emerald-100 text-emerald-700'
-                  : confianza >= 50 ? 'bg-amber-100 text-amber-700'
-                  : 'bg-red-100 text-red-700'
-                }`}
-                title="Confianza del OCR"
-              >
-                {confianza}%
+            <span className="max-w-[120px] truncate text-xs text-ink-2">{vista.nombre}</span>
+
+            {confianza !== null && badgeConfianza(confianza)}
+
+            {tipoSugeria && (
+              <span className="rounded-full bg-indigo-50 px-1.5 py-0.5 text-[10px] font-medium text-indigo-700">
+                {ETIQUETA_TIPO_VEHICULO[tipoSugeria] ?? tipoSugeria}
               </span>
             )}
-            {simulado && (
-              <span className="rounded-full bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-500">
-                simulado
-              </span>
-            )}
+
             <Button
               variante="ghost"
               tamano={40}
@@ -219,7 +198,26 @@ export default function EscanerPlaca({ onLeida, deshabilitado = false }) {
         )}
       </div>
 
-      {/* Input cámara trasera — capture="environment" */}
+      {/* ── Candidatos alternativos ── */}
+      {candidatos.length > 1 && (
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="text-xs text-ink-3">¿Otra lectura?</span>
+          {candidatos.slice(1, 4).map((c) => (
+            <button
+              key={c.placa}
+              type="button"
+              onClick={() => seleccionarCandidato(c)}
+              className="flex items-center gap-1 rounded-control border border-line-soft bg-canvas px-2 py-0.5 text-xs text-ink-2 hover:bg-surface hover:border-brand transition-colors"
+              title={`Usar ${c.placa} (${c.confianza}%)`}
+            >
+              <span className="font-mono font-medium">{c.placa}</span>
+              <span className="text-ink-4">{c.confianza}%</span>
+            </button>
+          ))}
+        </div>
+      )}
+
+      {/* Inputs ocultos */}
       <input
         ref={inputCamaraRef}
         type="file"
@@ -228,7 +226,6 @@ export default function EscanerPlaca({ onLeida, deshabilitado = false }) {
         className="hidden"
         onChange={alSeleccionarArchivo}
       />
-      {/* Input galería / disco — sin capture */}
       <input
         ref={inputArchivoRef}
         type="file"
@@ -238,13 +235,9 @@ export default function EscanerPlaca({ onLeida, deshabilitado = false }) {
       />
 
       {error && (
-        <p role="alert" className="mt-1.5 text-[13px] font-medium text-busy-ink">
-          {error}
-        </p>
+        <p role="alert" className="text-[13px] font-medium text-busy-ink">{error}</p>
       )}
-      <p role="status" aria-live="polite" className="sr-only">
-        {anuncio}
-      </p>
+      <p role="status" aria-live="polite" className="sr-only">{anuncio}</p>
     </div>
   );
 }
