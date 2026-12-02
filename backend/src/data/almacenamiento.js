@@ -19,6 +19,12 @@ import {
   validarSuscripcionActiva,
 }                                       from '../core/reglasNegocio.js';
 import {
+  generarSecretoTotp,
+  construirUriTotp,
+  verificarTotp,
+}                                       from '../core/totp.js';
+import { hashContrasena, verificarContrasena } from '../core/seguridad.js';
+import {
   calcularOcupacion,
   construirHistorial,
   limitesDelDia,
@@ -43,10 +49,37 @@ function errorHttp(mensaje, codigoHttp) {
   return err;
 }
 
-/** Copia del usuario sin la contraseña: nunca sale del servidor. */
+/** Copia del usuario sin material sensible: nunca sale del servidor.
+ *  El secreto TOTP y el hash de la contraseña solo se exponen en el
+ *  momento de la creación (para configurar el authenticator). */
 function usuarioPublico(usuario) {
-  const { contrasena: _contrasena, ...publico } = usuario;
+  const { contrasena: _c, secretoTotp: _s, passwordHash: _h, ...publico } = usuario;
   return publico;
+}
+
+/** Respuesta de creación: el usuario público más el material TOTP que el
+ *  frontend necesita para mostrar el QR una única vez. */
+function usuarioConTotp(usuario) {
+  return {
+    ...usuarioPublico(usuario),
+    secretoTotp: usuario.secretoTotp,
+    otpauthUri:  construirUriTotp(usuario.usuario, usuario.secretoTotp),
+  };
+}
+
+/** Registra un evento en la bitácora de auditoría (en el propio almacén). */
+function registrarAuditoria(datos, tipo, usuario, detalle) {
+  datos.auditoria = [
+    ...(datos.auditoria ?? []),
+    {
+      id:        `AUD-${Date.now()}-${Math.floor(Math.random() * 1e4)}`,
+      tipo,
+      usuarioId: usuario?.id ?? null,
+      usuario:   usuario?.usuario ?? null,
+      detalle,
+      creadoEn:  new Date().toISOString(),
+    },
+  ];
 }
 
 /** Día local en formato YYYY-MM-DD para la respuesta del reporte. */
@@ -535,10 +568,8 @@ export async function eliminarCajon(id) {
 /**
  * Valida las credenciales contra los usuarios del almacén.
  *
- * IMPORTANTE: en esta entrega la contraseña se guarda en claro porque el
- * almacén es un archivo de demostración y el rol se aplica en la interfaz.
- * Antes de producción debe usarse hash + token y mover la autorización al
- * servidor (ver routes/autenticacion.js).
+ * La contraseña se verifica contra el hash scrypt (RNF-04); las cuentas
+ * antiguas con texto plano se migran al hash en el primer login exitoso.
  *
  * Se devuelve el mismo mensaje para usuario inexistente, contraseña incorrecta
  * y cuenta dada de baja, para no revelar qué cuentas existen.
@@ -555,7 +586,23 @@ export async function autenticar({ usuario, contrasena } = {}) {
     (u) => u.usuario.toLowerCase() === identificador,
   );
 
-  if (!encontrado || encontrado.contrasena !== clave || encontrado.activo === false) {
+  if (!encontrado || encontrado.activo === false) {
+    throw errorHttp('Usuario o contraseña incorrectos.', 401);
+  }
+
+  let valido = verificarContrasena(clave, encontrado.passwordHash);
+
+  // Migración: cuentas creadas antes del hashing (texto plano).
+  if (!valido && encontrado.contrasena !== undefined) {
+    valido = encontrado.contrasena === clave;
+    if (valido) {
+      encontrado.passwordHash = hashContrasena(clave);
+      delete encontrado.contrasena;
+      await guardarDatos(datos);
+    }
+  }
+
+  if (!valido) {
     throw errorHttp('Usuario o contraseña incorrectos.', 401);
   }
 
@@ -631,19 +678,26 @@ export async function registrarAdminInicial({ nombre, usuario, contrasena } = {}
   }
 
   const nuevoAdmin = {
-    id: `USR-${Date.now()}`,
+    id: `USR-${Date.now()}-${Math.floor(Math.random() * 1e4)}`,
     nombre: nombreLimpio,
     usuario: identificador,
-    contrasena: String(contrasena),
+    // RNF-04: hash scrypt + salt; nunca texto plano.
+    passwordHash: hashContrasena(contrasena),
+    // Recuperación de contraseña (RNF-08): secreto para el authenticator.
+    secretoTotp: generarSecretoTotp(20),
     rol: 'ADMINISTRADOR',
     activo: true,
     creadoEn: new Date().toISOString(),
   };
 
   datos.usuarios = [...(datos.usuarios ?? []), nuevoAdmin];
+  registrarAuditoria(datos, 'CREACION_USUARIO', nuevoAdmin,
+    'Administrador inicial registrado con autenticador TOTP.');
   await guardarDatos(datos);
 
-  return usuarioPublico(nuevoAdmin);
+  // La URI y el secreto se devuelven una única vez para configurar
+  // Microsoft/Google Authenticator; luego nunca salen del servidor.
+  return usuarioConTotp(nuevoAdmin);
 }
 
 // ---------------------------------------------------------------------------
@@ -700,19 +754,24 @@ export async function crearUsuario({ nombre, usuario, contrasena, rol } = {}) {
   }
 
   const nuevoUsuario = {
-    id: `USR-${Date.now()}`,
+    id: `USR-${Date.now()}-${Math.floor(Math.random() * 1e4)}`,
     nombre: nombreLimpio,
     usuario: identificador,
-    contrasena: String(contrasena),
+    // RNF-04: hash scrypt + salt; nunca texto plano.
+    passwordHash: hashContrasena(contrasena),
+    // Recuperación de contraseña (RNF-08): secreto para el authenticator.
+    secretoTotp: generarSecretoTotp(20),
     rol,
     activo: true,
     creadoEn: new Date().toISOString(),
   };
 
   datos.usuarios = [...(datos.usuarios ?? []), nuevoUsuario];
+  registrarAuditoria(datos, 'CREACION_USUARIO', nuevoUsuario,
+    `Cuenta creada con rol ${rol} y autenticador TOTP.`);
   await guardarDatos(datos);
 
-  return usuarioPublico(nuevoUsuario);
+  return usuarioConTotp(nuevoUsuario);
 }
 
 /**
@@ -758,7 +817,9 @@ export async function actualizarUsuario(id, cambios = {}, solicitanteId = null) 
         422,
       );
     }
-    aplicar.contrasena = String(cambios.contrasena);
+    aplicar.passwordHash = hashContrasena(cambios.contrasena);
+    // Si la cuenta aún conservaba texto plano, ya no hace falta.
+    aplicar.contrasena = undefined;
   }
 
   if (cambios.activo !== undefined) {
@@ -788,6 +849,55 @@ export async function actualizarUsuario(id, cambios = {}, solicitanteId = null) 
   await guardarDatos(datos);
 
   return usuarioPublico(usuario);
+}
+
+/**
+ * Recupera el acceso usando el código TOTP del authenticator (RNF-08).
+ * Verifica el código de 6 dígitos contra el secreto de la cuenta (con
+ * tolerancia de ±1 ventana), valida la nueva contraseña, la almacena
+ * como hash scrypt y registra el cambio en la bitácora de auditoría.
+ *
+ * @param {{ usuario: string, codigoTotp: string, nuevaContrasena: string }} payload
+ * @returns {Promise<object>} Usuario actualizado (sin material sensible).
+ */
+export async function recuperarContrasenaTotp({ usuario, codigoTotp, nuevaContrasena } = {}) {
+  const identificador = String(usuario ?? '').trim().toLowerCase();
+  const codigo = String(codigoTotp ?? '').replace(/\s+/g, '');
+
+  const datos = await leerDatos();
+  const cuenta = (datos.usuarios ?? []).find(
+    (u) => u.usuario.toLowerCase() === identificador,
+  );
+
+  if (!cuenta) {
+    throw errorHttp(`No existe una cuenta con el usuario '${identificador}'.`, 404);
+  }
+  if (cuenta.activo === false) {
+    throw errorHttp('La cuenta está inactiva. Contacta a un administrador.', 403);
+  }
+  if (!cuenta.secretoTotp) {
+    throw errorHttp('La cuenta no tiene autenticador configurado; no se puede recuperar.', 409);
+  }
+  if (!/^\d{6}$/.test(codigo)) {
+    throw errorHttp('El código del autenticador debe tener 6 dígitos.', 422);
+  }
+  if (!verificarTotp(cuenta.secretoTotp, codigo)) {
+    throw errorHttp('Código de autenticador incorrecto o expirado. Inténtalo de nuevo.', 401);
+  }
+  if (String(nuevaContrasena ?? '').length < LARGO_MINIMO_CONTRASENA) {
+    throw errorHttp(
+      `La nueva contraseña debe tener al menos ${LARGO_MINIMO_CONTRASENA} caracteres.`,
+      422,
+    );
+  }
+
+  cuenta.passwordHash = hashContrasena(nuevaContrasena);
+  delete cuenta.contrasena; // por si la cuenta aún migraba en texto plano
+  registrarAuditoria(datos, 'RECUPERACION_CONTRASENA', cuenta,
+    'Contraseña restablecida verificando código TOTP del autenticador.');
+  await guardarDatos(datos);
+
+  return usuarioPublico(cuenta);
 }
 
 // ---------------------------------------------------------------------------

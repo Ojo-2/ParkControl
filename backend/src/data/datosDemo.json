@@ -37,6 +37,7 @@
   "usuarios": [],
   "descuentos": [],
   "suscripciones": [],
+  "auditoria": [],
   "configuracionTarifas": {
     "tarifaBaseHora": 20,
     "cuotaFraccion15": 10,

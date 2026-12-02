@@ -90,6 +90,16 @@ export async function iniciarSesion(credenciales) {
   return request('POST', '/autenticacion/sesion', credenciales);
 }
 
+/**
+ * POST /api/autenticacion/recuperar-totp
+ * Restablece la contraseña verificando el código TOTP del authenticator.
+ * @param {{ usuario: string, codigoTotp: string, nuevaContrasena: string }} datos
+ * @returns {Promise<object>} Usuario actualizado (sin material sensible).
+ */
+export async function recuperarContrasenaTotp(datos) {
+  return request('POST', '/autenticacion/recuperar-totp', datos);
+}
+
 // ---------------------------------------------------------------------------
 // Tarifas y promociones
 // ---------------------------------------------------------------------------

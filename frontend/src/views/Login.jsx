@@ -1,10 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import { CheckCircle2, LogIn, RefreshCw, Settings2 } from 'lucide-react';
+import { CheckCircle2, KeyRound, LogIn, RefreshCw, Settings2 } from 'lucide-react';
 import Button from '../components/ui/Button.jsx';
 import { PasswordField, TextField } from '../components/ui/Campos.jsx';
 import Aviso from '../components/ui/Aviso.jsx';
+import Modal from '../components/ui/Modal.jsx';
+import TarjetaTotp from '../components/ui/TarjetaTotp.jsx';
 import { useSesion } from '../hooks/useSesion.js';
-import { getEstadoInicial, registrarAdminInicial } from '../services/api.js';
+import { getEstadoInicial, registrarAdminInicial, recuperarContrasenaTotp } from '../services/api.js';
 import { imprimirCredenciales } from '../lib/imprimirCredenciales.js';
 
 // ---------------------------------------------------------------------------
@@ -23,7 +25,125 @@ function Header({ subtitulo }) {
 }
 
 // ---------------------------------------------------------------------------
-// Formulario de inicio de sesión (sin cambios respecto al original)
+// Modal de recuperación de contraseña con código TOTP (RNF-08)
+// ---------------------------------------------------------------------------
+function ModalRecuperacion({ onCerrar, onRestablecida, usuarioInicial = '' }) {
+  const [usuario, setUsuario] = useState(usuarioInicial);
+  const [codigo, setCodigo] = useState('');
+  const [nueva, setNueva] = useState('');
+  const [confirmar, setConfirmar] = useState('');
+  const [errores, setErrores] = useState({});
+  const [errorGeneral, setErrorGeneral] = useState('');
+  const [enviando, setEnviando] = useState(false);
+
+  function limpiarError(campo) {
+    if (errores[campo]) setErrores((prev) => { const next = { ...prev }; delete next[campo]; return next; });
+    if (errorGeneral) setErrorGeneral('');
+  }
+
+  async function restablecer(evento) {
+    evento.preventDefault();
+
+    const nuevos = {};
+    if (!usuario.trim()) nuevos.usuario = 'Ingresa tu usuario.';
+    if (!/^\d{6}$/.test(codigo.replace(/\s+/g, ''))) nuevos.codigo = 'El código debe tener 6 dígitos.';
+    if (nueva.length < 6) nuevos.nueva = 'La contraseña debe tener al menos 6 caracteres.';
+    if (nueva !== confirmar) nuevos.confirmar = 'Las contraseñas no coinciden.';
+
+    setErrores(nuevos);
+    if (Object.keys(nuevos).length) return;
+
+    setEnviando(true);
+    setErrorGeneral('');
+
+    try {
+      await recuperarContrasenaTotp({
+        usuario: usuario.trim(),
+        codigoTotp: codigo.replace(/\s+/g, ''),
+        nuevaContrasena: nueva,
+      });
+      onRestablecida(usuario.trim());
+    } catch (error) {
+      setErrorGeneral(error.message);
+    } finally {
+      setEnviando(false);
+    }
+  }
+
+  return (
+    <Modal titulo="Recuperar contraseña" onCerrar={onCerrar}>
+      <p className="text-[13px] leading-5 text-ink-3">
+        Abre <strong className="font-medium text-ink-2">Microsoft Authenticator</strong>,
+        toca la cuenta de ParkControl y captura el código de 6 dígitos que
+        muestre en ese momento.
+      </p>
+
+      <form onSubmit={restablecer} noValidate className="mt-4 space-y-4">
+        <TextField
+          id="rec-usuario"
+          etiqueta="Usuario"
+          value={usuario}
+          onChange={(e) => { setUsuario(e.target.value); limpiarError('usuario'); }}
+          error={errores.usuario}
+          autoComplete="username"
+          autoCapitalize="none"
+          spellCheck={false}
+          maxLength={20}
+          autoFocus
+        />
+
+        <TextField
+          id="rec-codigo"
+          etiqueta="Código del autenticador"
+          mono
+          value={codigo}
+          onChange={(e) => { setCodigo(e.target.value.replace(/\D/g, '').slice(0, 6)); limpiarError('codigo'); }}
+          error={errores.codigo}
+          hint="6 dígitos · se regenera cada 30 segundos."
+          autoComplete="one-time-code"
+          inputMode="numeric"
+          placeholder="123456"
+        />
+
+        <PasswordField
+          id="rec-nueva"
+          etiqueta="Nueva contraseña"
+          value={nueva}
+          onChange={(e) => { setNueva(e.target.value); limpiarError('nueva'); limpiarError('confirmar'); }}
+          error={errores.nueva}
+          autoComplete="new-password"
+          maxLength={64}
+          hint="Mínimo 6 caracteres."
+        />
+
+        <PasswordField
+          id="rec-confirmar"
+          etiqueta="Confirmar contraseña"
+          value={confirmar}
+          onChange={(e) => { setConfirmar(e.target.value); limpiarError('confirmar'); }}
+          error={errores.confirmar}
+          autoComplete="new-password"
+          maxLength={64}
+        />
+
+        {errorGeneral && <Aviso id="rec-error">{errorGeneral}</Aviso>}
+
+        <div className="flex flex-col gap-2 sm:flex-row sm:justify-end">
+          <Button tamano={44} onClick={onCerrar} disabled={enviando}>
+            Cancelar
+          </Button>
+          <Button type="submit" variante="primary" tamano={44} disabled={enviando} aria-busy={enviando}>
+            <KeyRound size={16} aria-hidden="true" />
+            {enviando ? 'Verificando…' : 'Restablecer contraseña'}
+          </Button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Formulario de inicio de sesión
 // ---------------------------------------------------------------------------
 function FormularioLogin() {
   const { iniciarSesion } = useSesion();
@@ -34,6 +154,8 @@ function FormularioLogin() {
   const [errorContrasena, setErrorContrasena] = useState('');
   const [errorGeneral, setErrorGeneral] = useState('');
   const [enviando, setEnviando] = useState(false);
+  const [recuperando, setRecuperando] = useState(false);
+  const [restablecida, setRestablecida] = useState(false);
 
   const inputUsuario = useRef(null);
   const inputContrasena = useRef(null);
@@ -105,6 +227,12 @@ function FormularioLogin() {
           <Aviso id="sesion-error" className="mt-4">{errorGeneral}</Aviso>
         )}
 
+        {restablecida && (
+          <Aviso id="sesion-restablecida" tono="exito" className="mt-4">
+            Contraseña actualizada. Ya puedes iniciar sesión con la nueva.
+          </Aviso>
+        )}
+
         <Button
           type="submit"
           variante="primary"
@@ -118,7 +246,30 @@ function FormularioLogin() {
             : <LogIn size={16} aria-hidden="true" />}
           {enviando ? 'Entrando…' : 'Entrar'}
         </Button>
+
+        <div className="mt-3 text-center">
+          <button
+            type="button"
+            onClick={() => { setRecuperando(true); setRestablecida(false); }}
+            className="text-[13px] font-medium text-brand underline underline-offset-2 hover:text-brand/80"
+          >
+            ¿Olvidaste tu contraseña?
+          </button>
+        </div>
       </form>
+
+      {recuperando && (
+        <ModalRecuperacion
+          usuarioInicial={usuario}
+          onCerrar={() => setRecuperando(false)}
+          onRestablecida={() => {
+            setRecuperando(false);
+            setRestablecida(true);
+            setContrasena('');
+            requestAnimationFrame(() => inputContrasena.current?.focus());
+          }}
+        />
+      )}
     </div>
   );
 }
@@ -187,6 +338,8 @@ function FormularioRegistroInicial({ onCompletado }) {
   const [errores, setErrores] = useState({});
   const [errorGeneral, setErrorGeneral] = useState('');
   const [enviando, setEnviando] = useState(false);
+  // Material TOTP devuelto una sola vez por el backend tras crear la cuenta.
+  const [totp, setTotp] = useState(null);
 
   const inputNombre = useRef(null);
 
@@ -231,21 +384,44 @@ function FormularioRegistroInicial({ onCompletado }) {
         usuario: usuario.trim(),
         contrasena,
       });
-      // Generar comprobante PDF antes de mostrar el aviso de éxito
-      imprimirCredenciales({
-        nombre:   nuevo.nombre,
-        usuario:  nuevo.usuario,
-        contrasena,
-        rol:      nuevo.rol,
-        creadoEn: nuevo.creadoEn,
+
+      // La respuesta trae secretoTotp + otpauthUri una única vez:
+      // hay que configurar el authenticator antes de continuar.
+      setTotp({
+        usuario: nuevo.usuario,
+        secretoTotp: nuevo.secretoTotp,
+        otpauthUri: nuevo.otpauthUri,
       });
-      onCompletado(usuario.trim());
     } catch (error) {
       // Si el backend ya tiene un admin, el 403 se muestra como error general
       setErrorGeneral(error.message);
     } finally {
       setEnviando(false);
     }
+  }
+
+  function alConfirmarTotp() {
+    // Comprobante PDF de credenciales (contraseña en claro, una sola vez).
+    imprimirCredenciales({
+      nombre:   nombre.trim(),
+      usuario: usuario.trim(),
+      contrasena,
+      rol:     'ADMINISTRADOR',
+      creadoEn: new Date().toISOString(),
+    });
+    onCompletado(usuario.trim());
+  }
+
+  // ── Tarjeta del authenticator: obligatoria antes de terminar ──────────
+  if (totp) {
+    return (
+      <TarjetaTotp
+        otpauthUri={totp.otpauthUri}
+        secretoTotp={totp.secretoTotp}
+        usuario={totp.usuario}
+        onConfirmado={alConfirmarTotp}
+      />
+    );
   }
 
   return (

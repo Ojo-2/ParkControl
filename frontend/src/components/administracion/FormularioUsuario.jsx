@@ -2,6 +2,7 @@ import { useState } from 'react';
 import Button from '../ui/Button.jsx';
 import { PasswordField, SelectField, TextField } from '../ui/Campos.jsx';
 import Aviso from '../ui/Aviso.jsx';
+import TarjetaTotp from '../ui/TarjetaTotp.jsx';
 import { crearUsuario } from '../../services/api.js';
 import { ETIQUETA_ROL, ROL } from '../../lib/dominio.js';
 import { imprimirCredenciales } from '../../lib/imprimirCredenciales.js';
@@ -21,8 +22,10 @@ export default function FormularioUsuario({ onCreado, onCancelar }) {
   const [errores, setErrores] = useState({});
   const [errorGeneral, setErrorGeneral] = useState('');
   const [enviando, setEnviando] = useState(false);
+  // Alta en dos pasos: crear cuenta → configurar authenticator → confirmar.
+  const [alta, setAlta] = useState(null);
 
-  async function alta(evento) {
+  async function altaCuenta(evento) {
     evento.preventDefault();
 
     const nuevosErrores = {};
@@ -38,15 +41,8 @@ export default function FormularioUsuario({ onCreado, onCancelar }) {
 
     try {
       const nuevo = await crearUsuario({ nombre: nombre.trim(), usuario, contrasena, rol });
-      // Generar comprobante PDF antes de limpiar el formulario
-      imprimirCredenciales({
-        nombre:    nuevo.nombre,
-        usuario:   nuevo.usuario,
-        contrasena,          // se usa antes de que sea descartada
-        rol:       nuevo.rol,
-        creadoEn:  nuevo.creadoEn,
-      });
-      onCreado(nuevo);
+      // El backend devuelve el material TOTP una única vez.
+      setAlta({ nuevo, secretoTotp: nuevo.secretoTotp, otpauthUri: nuevo.otpauthUri });
     } catch (error) {
       if (error.message.includes('usuario')) {
         setErrores({ usuario: error.message });
@@ -60,9 +56,43 @@ export default function FormularioUsuario({ onCreado, onCancelar }) {
     }
   }
 
+  function alConfirmarTotp() {
+    imprimirCredenciales({
+      nombre:    alta.nuevo.nombre,
+      usuario:   alta.nuevo.usuario,
+      contrasena,          // se usa antes de que sea descartada
+      rol:       alta.nuevo.rol,
+      creadoEn:  alta.nuevo.creadoEn,
+    });
+    onCreado(alta.nuevo);
+  }
+
+  // ── Paso 2: authenticator obligatorio antes de dar de alta ───────────
+  if (alta) {
+    return (
+      <div className="mt-3 rounded-control border border-line-soft bg-canvas p-3">
+        <p className="text-sm font-semibold text-ink">
+          Cuenta creada: {alta.nuevo.nombre}
+        </p>
+        <p className="mt-0.5 text-[13px] text-ink-3">
+          Entrega el QR a la persona para que configure su authenticator; sin él
+          no podrá recuperar la contraseña.
+        </p>
+        <div className="mt-3">
+          <TarjetaTotp
+            otpauthUri={alta.otpauthUri}
+            secretoTotp={alta.secretoTotp}
+            usuario={alta.nuevo.usuario}
+            onConfirmado={alConfirmarTotp}
+          />
+        </div>
+      </div>
+    );
+  }
+
   return (
     <form
-      onSubmit={alta}
+      onSubmit={altaCuenta}
       noValidate
       className="mt-3 rounded-control border border-line-soft bg-canvas p-3"
     >

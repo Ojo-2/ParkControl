@@ -14,6 +14,7 @@ import {
   autenticar,
   verificarEstadoInicial,
   registrarAdminInicial,
+  recuperarContrasenaTotp,
 } from '../data/almacenamiento.js';
 
 const router = Router();
@@ -51,6 +52,29 @@ router.post('/registro-inicial', async (req, res) => {
   try {
     const nuevo = await registrarAdminInicial({ nombre, usuario, contrasena });
     return res.status(201).json({ ok: true, data: nuevo });
+  } catch (err) {
+    return res.status(err.codigoHttp ?? 500).json({ ok: false, mensaje: err.message });
+  }
+});
+
+// ---------------------------------------------------------------------------
+// POST /api/autenticacion/recuperar-totp
+// Recuperación de contraseña con el código del authenticator (RNF-08).
+// Body: { usuario, codigoTotp, nuevaContrasena }
+// ---------------------------------------------------------------------------
+router.post('/recuperar-totp', async (req, res) => {
+  const { usuario, codigoTotp, nuevaContrasena } = req.body ?? {};
+
+  if (!usuario || !codigoTotp || !nuevaContrasena) {
+    return res.status(400).json({
+      ok: false,
+      mensaje: 'Campos requeridos: usuario, codigoTotp, nuevaContrasena',
+    });
+  }
+
+  try {
+    const actualizado = await recuperarContrasenaTotp({ usuario, codigoTotp, nuevaContrasena });
+    return res.json({ ok: true, data: actualizado });
   } catch (err) {
     return res.status(err.codigoHttp ?? 500).json({ ok: false, mensaje: err.message });
   }
