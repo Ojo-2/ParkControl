@@ -303,7 +303,7 @@ export async function consultarSalida(placa, descuentoId) {
 
   const cotizacion = esAbonado
     ? { minutosTotales: 0, horasDiurnas: 0, fraccionesDiurnas: 0, horasNocturnas: 0,
-        factorVehiculo: 1, montoSinDescuento: 0, descuentoPorcentaje: 100,
+        montoSinDescuento: 0, descuentoPorcentaje: 100,
         descuentoMonto: 0, montoTotal: 0, subtotal: 0, iva: 0 }
     : calcularTarifa(
         { fechaEntrada: estancia.fechaEntrada, fechaSalida: ahora, tipoVehiculo: estancia.tipoVehiculo },
@@ -357,7 +357,7 @@ export async function registrarPago({
 
   const tarifa = esAbonado
     ? { minutosTotales: 0, horasDiurnas: 0, fraccionesDiurnas: 0, horasNocturnas: 0,
-        factorVehiculo: 1, montoSinDescuento: 0, descuentoPorcentaje: 100,
+        montoSinDescuento: 0, descuentoPorcentaje: 100,
         descuentoMonto: 0, montoTotal: 0, subtotal: 0, iva: 0 }
     : calcularTarifa(
         { fechaEntrada: estancia.fechaEntrada, fechaSalida, tipoVehiculo: estancia.tipoVehiculo },

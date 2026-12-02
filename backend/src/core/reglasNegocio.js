@@ -7,15 +7,6 @@
  */
 
 // ---------------------------------------------------------------------------
-// Constantes de factores por tipo de vehículo
-// ---------------------------------------------------------------------------
-const FACTORES_VEHICULO = {
-  AUTOMOVIL: 1.0,
-  MOTOCICLETA: 0.6,
-  SUV: 1.3,
-};
-
-// ---------------------------------------------------------------------------
 // calcularTiempoTranscurrido
 // ---------------------------------------------------------------------------
 
@@ -172,6 +163,18 @@ function normalizarPorcentaje(valor) {
 /**
  * Calcula la tarifa de estancia con todas las reglas de negocio aplicadas.
  *
+ * RF-03: La tarifa se aplica de forma pareja a todos los tipos de vehículo
+ * usando exclusivamente los valores configurables de `configuracionTarifas`:
+ *   - Primera hora diurna: `tarifaBaseHora`.
+ *   - Fracciones de 15 min adicionales: `cuotaFraccion15`.
+ *   - Estancia nocturna: `tarifaNocturnaFija`.
+ *   - Motocicletas (opcional): `tarifaMoto` fija el costo de la primera hora
+ *     solo para vehículos registrados como MOTOCICLETA. Si no está configurado
+ *     las motocicletas pagan la misma `tarifaBaseHora` que el resto.
+ *
+ * Los descuentos y promociones (RN-11) se aplican como porcentaje sobre el
+ * subtotal calculado; nunca como coeficiente sobre la tarifa base.
+ *
  * @param {{ fechaEntrada: Date|string, fechaSalida: Date|string, tipoVehiculo: string }} datosEstancia
  * @param {{
  *   tarifaBaseHora: number,
@@ -188,7 +191,6 @@ function normalizarPorcentaje(valor) {
  *   horasDiurnas: number,
  *   fraccionesDiurnas: number,
  *   horasNocturnas: number,
- *   factorVehiculo: number,
  *   montoSinDescuento: number,
  *   descuentoPorcentaje: number,
  *   descuentoMonto: number,
@@ -208,22 +210,11 @@ export function calcularTarifa(datosEstancia, configuracionTarifas, descuentoPor
     tarifaMoto,
   } = configuracionTarifas;
 
-  // --- Factor por tipo de vehículo ---
-  const factorVehiculo = FACTORES_VEHICULO[tipoVehiculo] ?? 1.0;
-
   // -------------------------------------------------------------------------
-  // RN-12: Tarifa para motos (MOTOCICLETA paga menos)
-  //
-  // Además de la tarifa diurna (tarifaBaseHora) y la tarifa nocturna
-  // (tarifaNocturnaFija), existe una tarifa propia para motocicletas:
-  //   - Se aplica ÚNICAMENTE cuando el vehículo está registrado como
-  //     'MOTOCICLETA'. Nunca se aplica a un automóvil ('AUTOMOVIL') ni a
-  //     ningún otro tipo de vehículo.
-  //   - NO es un descuento ni una promoción (RN-11): es una tarifa base
-  //     distinta, no se acumula con el factor de vehículo.
-  //   - `tarifaMoto` fija la tarifa por hora de la primera hora diurna para
-  //     motocicletas; si no se configura, se conserva el factor 0.6 sobre
-  //     `tarifaBaseHora`.
+  // RF-03: La tarifa de la primera hora diurna depende únicamente de los
+  // valores configurables. Las motocicletas pueden tener una tarifa propia
+  // (`tarifaMoto`); si no está definida, pagan la misma `tarifaBaseHora`.
+  // No existen multiplicadores fijos por tipo de vehículo.
   // -------------------------------------------------------------------------
   const esMotocicleta = tipoVehiculo === 'MOTOCICLETA';
   const tarifaMotoNum = Number(tarifaMoto);
@@ -236,7 +227,7 @@ export function calcularTarifa(datosEstancia, configuracionTarifas, descuentoPor
   // Tarifa aplicable a la primera hora diurna (RN-01)
   const tarifaBaseVehiculo = esMotocicleta && hayTarifaMoto
     ? tarifaMotoNum
-    : tarifaBaseHora * factorVehiculo;
+    : tarifaBaseHora;
 
   // --- Tiempo total ---
   const minutosTotales = calcularTiempoTranscurrido(fechaEntrada, fechaSalida);
@@ -250,7 +241,7 @@ export function calcularTarifa(datosEstancia, configuracionTarifas, descuentoPor
   );
 
   // -------------------------------------------------------------------------
-  // RN-01: Del minuto 1 al 60 → 1 hora base completa × factor
+  // RN-01: Del minuto 1 al 60 → 1 hora base completa
   // RN-02: Del minuto 61 en adelante → fracciones de 15 min adicionales
   // -------------------------------------------------------------------------
 
@@ -260,7 +251,6 @@ export function calcularTarifa(datosEstancia, configuracionTarifas, descuentoPor
   let fraccionesDiurnas = 0;
 
   if (diurnoMin > 0) {
-    // Primera hora (RN-01)
     horasDiurnas = 1;
     costoDiurno = tarifaBaseVehiculo;
 
@@ -277,13 +267,12 @@ export function calcularTarifa(datosEstancia, configuracionTarifas, descuentoPor
   let horasNocturnas = 0;
 
   if (nocturnoMin > 0) {
-    // Tarifa nocturna fija (RN-02 Tarifa Mixta)
     horasNocturnas = Math.ceil(nocturnoMin / 60);
     costoNocturno = tarifaNocturnaFija;
   }
 
   // -------------------------------------------------------------------------
-  // RN-11: Descuento por promoción (0 % cuando no se elige ninguna)
+  // RN-11: Descuento por promoción — porcentaje sobre el subtotal calculado
   // -------------------------------------------------------------------------
   const montoSinDescuento = Math.round((costoDiurno + costoNocturno) * 100) / 100;
   const porcentaje = normalizarPorcentaje(descuentoPorcentaje);
@@ -303,7 +292,6 @@ export function calcularTarifa(datosEstancia, configuracionTarifas, descuentoPor
     horasDiurnas,
     fraccionesDiurnas,
     horasNocturnas,
-    factorVehiculo,
     montoSinDescuento,
     descuentoPorcentaje: porcentaje,
     descuentoMonto,

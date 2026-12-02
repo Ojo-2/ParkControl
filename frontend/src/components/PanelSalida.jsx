@@ -3,7 +3,7 @@ import { Banknote, CheckCircle2, ChevronDown, Clock, CreditCard, FileText, Refre
 import { consultarSalida, getTarifas, procesarPago } from '../services/api.js';
 import { useRecurso } from '../hooks/useRecurso.js';
 import { normalizarPlaca, validarPlaca } from '../lib/placa.js';
-import { duracion, fechaHora, factor, moneda } from '../lib/formato.js';
+import { duracion, fechaHora, moneda } from '../lib/formato.js';
 import { cx } from '../lib/cx.js';
 import { imprimirFactura } from '../lib/imprimirFactura.js';
 import Button from './ui/Button.jsx';
@@ -392,7 +392,7 @@ export default function PanelSalida({ pisos, onPagado, onListo }) {
 
               <div className="mt-6 lg:mt-auto lg:pt-6">
                 <dl className="border-t border-line-soft">
-                  {cotizacion.horasDiurnas > 0 && <Fila etiqueta={`Primera hora (factor ${factor(cotizacion.factorVehiculo)}×)`} valor={`${cotizacion.horasDiurnas} h`} />}
+                  {cotizacion.horasDiurnas > 0 && <Fila etiqueta="Primera hora" valor={`${cotizacion.horasDiurnas} h`} />}
                   {cotizacion.fraccionesDiurnas > 0 && <Fila etiqueta={`Fracciones de 15 min (×${cotizacion.fraccionesDiurnas})`} valor={`${cotizacion.fraccionesDiurnas * 15} min`} />}
                   {cotizacion.horasNocturnas > 0 && <Fila etiqueta="Tarifa nocturna fija" valor="Aplicada" />}
                   {cotizacion.descuentoMonto > 0 && <Fila etiqueta={`Descuento ${descuentoAplicado?.nombre ?? ''} (−${cotizacion.descuentoPorcentaje}%)`.trim()} valor={`−${moneda(cotizacion.descuentoMonto)}`} />}

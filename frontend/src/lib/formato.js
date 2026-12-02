@@ -65,13 +65,6 @@ export function duracion(minutos) {
   return resto === 0 ? `${horas} h` : `${horas} h ${resto} min`;
 }
 
-/** Factor de tarifa sin decimales innecesarios: 1, 0.6, 1.3 */
-export function factor(valor) {
-  const numero = Number(valor);
-  if (!Number.isFinite(numero)) return '1';
-  return Number.isInteger(numero) ? String(numero) : String(numero);
-}
-
 /** Texto de conteo: "3 disponibles" / "1 disponible" */
 export function conteo(cantidad, singular, plural) {
   return `${cantidad} ${cantidad === 1 ? singular : plural}`;
